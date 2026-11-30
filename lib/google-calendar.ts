@@ -11,12 +11,28 @@ export function gcalConfigured(): boolean {
   return !!(process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_PRIVATE_KEY && process.env.GOOGLE_CALENDAR_ID)
 }
 
+/**
+ * Accepts the key however it was pasted into Vercel — with or without surrounding quotes, with literal "\n",
+ * real line breaks, flattened onto one line, or even the whole JSON key file — and rebuilds a clean PEM.
+ */
+export function normalizePrivateKey(raw: string): string {
+  let k = raw.trim()
+  if (k.startsWith('{')) {
+    try { k = String(JSON.parse(k).private_key ?? '') } catch { /* not JSON */ }
+  }
+  k = k.replace(/^["']+|["']+$/g, '').replace(/\\+n/g, '\n').replace(/\r/g, '')
+  const m = k.match(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----([\s\S]*?)-----END \1-----/)
+  if (!m) throw new Error('GOOGLE_PRIVATE_KEY does not look like a private key (missing BEGIN/END PRIVATE KEY lines)')
+  const body = m[2].replace(/[^A-Za-z0-9+/=]/g, '')
+  return `-----BEGIN ${m[1]}-----\n${body.match(/.{1,64}/g)!.join('\n')}\n-----END ${m[1]}-----\n`
+}
+
 let cached: { token: string; exp: number } | null = null
 
 async function accessToken(): Promise<string> {
   if (cached && cached.exp > Date.now() + 60_000) return cached.token
   const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL!
-  const key = process.env.GOOGLE_PRIVATE_KEY!.replace(/\\n/g, '\n')
+  const key = normalizePrivateKey(process.env.GOOGLE_PRIVATE_KEY!)
   const now = Math.floor(Date.now() / 1000)
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
   const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
