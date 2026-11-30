@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { PageHeader } from '@/components/ui'
 import { ExchangeRates } from '@/components/ExchangeRates'
+import { GoogleCalendarAdmin } from '@/components/GoogleCalendarAdmin'
 import { useLang } from '@/lib/i18n'
 import { showName, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
@@ -58,6 +59,7 @@ export default function AdminPage() {
   const { lookups, reload, loading } = useLookups()
   const [active, setActive] = useState<TypeDef>(TYPES[0])
   const [showRates, setShowRates] = useState(false)
+  const [showGcal, setShowGcal] = useState(false)
   const [parentFilter, setParentFilter] = useState<number | null>(null)
   const [draft, setDraft] = useState<Draft>(emptyDraft())
   const [editId, setEditId] = useState<number | null>(null)
@@ -83,6 +85,7 @@ export default function AdminPage() {
 
   function selectType(td: TypeDef) {
     setShowRates(false)
+    setShowGcal(false)
     setActive(td)
     setParentFilter(null)
     setDraft(emptyDraft())
@@ -170,7 +173,7 @@ export default function AdminPage() {
               key={td.type}
               onClick={() => selectType(td)}
               className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm"
-              style={!showRates && active.type === td.type ? { background: '#F0FDFA', color: 'var(--brand)', fontWeight: 600 } : { color: '#4B5563' }}
+              style={!showRates && !showGcal && active.type === td.type ? { background: '#F0FDFA', color: 'var(--brand)', fontWeight: 600 } : { color: '#4B5563' }}
             >
               {t.lookupTypes[td.type] ?? td.label}
               <span className="text-xs" style={{ color: 'var(--muted)' }}>{lookups.filter((l) => l.type === td.type).length}</span>
@@ -178,15 +181,22 @@ export default function AdminPage() {
           ))}
           <div className="my-1 border-t" style={{ borderColor: 'var(--border)' }} />
           <button
-            onClick={() => setShowRates(true)}
+            onClick={() => { setShowRates(true); setShowGcal(false) }}
             className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm"
             style={showRates ? { background: '#F0FDFA', color: 'var(--brand)', fontWeight: 600 } : { color: '#4B5563' }}
           >
             {t.exchangeRates}
           </button>
+          <button
+            onClick={() => { setShowGcal(true); setShowRates(false) }}
+            className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm"
+            style={showGcal ? { background: '#F0FDFA', color: 'var(--brand)', fontWeight: 600 } : { color: '#4B5563' }}
+          >
+            {t.googleCalendar}
+          </button>
         </div>
 
-        {showRates ? <div className="min-w-0 flex-1"><ExchangeRates /></div> : (
+        {showGcal ? <div className="min-w-0 flex-1"><GoogleCalendarAdmin /></div> : showRates ? <div className="min-w-0 flex-1"><ExchangeRates /></div> : (
         <div className="min-w-0 flex-1 space-y-3">
           <div className="card flex flex-wrap items-center gap-2 p-3">
             {inputs(draft, setDraft)}

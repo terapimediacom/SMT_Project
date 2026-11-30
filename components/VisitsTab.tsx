@@ -7,6 +7,7 @@ import { StatusBadge, TreatmentForm, VisitForm } from '@/components/VisitForms'
 import { useLang } from '@/lib/i18n'
 import { showName, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
+import { deleteGcalEvent, syncVisit } from '@/lib/gcal-client'
 import type { Patient, Visit, VisitTreatment } from '@/lib/types'
 import { money, sumByCurrency, visitStart } from '@/lib/visits'
 
@@ -51,12 +52,14 @@ export function VisitsTab({ patient, onChanged }: { patient: Patient; onChanged?
     if (!confirm(`${t.confirmDelete}\n\n${showName(byId(v.stage_id), lang)}`)) return
     const { error } = await supabase().from('visits').delete().eq('id', v.id)
     if (error) return alert(error.message)
+    deleteGcalEvent(v.gcal_event_id)
     changed()
   }
 
   async function deleteTreatment(r: VisitTreatment) {
     if (!confirm(t.confirmDelete)) return
     await supabase().from('visit_treatments').delete().eq('id', r.id)
+    syncVisit(r.visit_id)
     changed()
   }
 

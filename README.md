@@ -28,3 +28,17 @@ npm run dev     # http://localhost:3000
 | `app/dashboard/admin` | Lookup management (countries→cities, categories→treatments, …) |
 | `app/dashboard/partners` | Clinics & agencies |
 | `app/dashboard/patients` | Patient list + detail (`[id]`) with notes |
+
+## Google Calendar sync
+
+The panel is the source of truth; Google Calendar mirrors it (planned = Tangerine, confirmed = Grape, done = Graphite).
+Server route: `app/api/gcal/route.ts` (service account, `lib/google-calendar.ts`). Without the env vars below the sync silently does nothing.
+
+| Env (server-only, no `NEXT_PUBLIC_`) | Value |
+|---|---|
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | `…@….iam.gserviceaccount.com` |
+| `GOOGLE_PRIVATE_KEY` | `private_key` from the JSON key file |
+| `GOOGLE_CALENDAR_ID` | Calendar settings → *Integrate calendar* → Calendar ID |
+
+The calendar must be shared with the service-account email with **Make changes to events**.
+One-time: Admin → Google Calendar → *Load events* → *Link* (old events) → *Push future visits*.

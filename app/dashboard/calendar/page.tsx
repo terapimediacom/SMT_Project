@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/ui'
 import { useLang } from '@/lib/i18n'
 import { showName, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
+import { syncVisit } from '@/lib/gcal-client'
 import type { Visit, VisitStatus } from '@/lib/types'
 import { STATUS_COLORS, visitStart } from '@/lib/visits'
 
@@ -97,6 +98,7 @@ export default function CalendarPage() {
     const { error } = await supabase().from('visits').update(patch).eq('id', v.id)
     if (error) { alert(error.message); return info.revert() }
     setVisits((all) => all.map((x) => (x.id === v.id ? { ...x, ...patch } : x)))
+    syncVisit(v.id)
   }
 
   const toggleStatus = (s: VisitStatus) =>

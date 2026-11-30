@@ -5,6 +5,7 @@ import { Field, LookupSelect, Modal } from '@/components/ui'
 import { useLang } from '@/lib/i18n'
 import { showName, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
+import { syncVisit } from '@/lib/gcal-client'
 import type { Patient, Visit, VisitStatus, VisitTreatment } from '@/lib/types'
 import { STATUS_COLORS, defaultRate, deriveStatus, money } from '@/lib/visits'
 
@@ -39,10 +40,11 @@ export function VisitForm({ patientId, visit, defaults, onClose, onSaved }: {
     setBusy(true); setError('')
     const payload = { patient_id: patientId, stage_id: stageId, clinic_id: clinicId, ...dates, status, notes: notes || null }
     const res = visit
-      ? await supabase().from('visits').update(payload).eq('id', visit.id)
-      : await supabase().from('visits').insert(payload)
+      ? await supabase().from('visits').update(payload).eq('id', visit.id).select('id').single()
+      : await supabase().from('visits').insert(payload).select('id').single()
     setBusy(false)
     if (res.error) return setError(res.error.message)
+    syncVisit(res.data.id)
     onSaved()
   }
 
@@ -139,6 +141,7 @@ export function TreatmentForm({ visit, patient, row, defaultCurrencyId, onClose,
       : await supabase().from('visit_treatments').insert(payload)
     setBusy(false)
     if (res.error) return setError(res.error.message)
+    syncVisit(visit.id) // event title lists the treatments
     onSaved()
   }
 
