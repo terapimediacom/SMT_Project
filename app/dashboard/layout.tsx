@@ -1,6 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -41,11 +42,11 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
       className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r bg-white transition-all ${collapsed ? SIDEBAR_CLOSED : SIDEBAR_OPEN}`}
       style={{ borderColor: 'var(--border)' }}
     >
-      <div className="flex h-14 items-center px-4">
+      <Link href="/dashboard" className={`flex h-14 items-center ${collapsed ? 'justify-center' : 'px-4'}`} aria-label="Safe Medical Travel">
         {collapsed
-          ? <span className="w-full text-center text-lg font-bold" style={{ color: 'var(--brand)' }}>S</span>
-          : <span className="truncate text-base font-semibold" style={{ color: 'var(--brand)' }}>Safe Medical Travel</span>}
-      </div>
+          ? <Image src="/logo-smt-sm.png" alt="Safe Medical Travel" width={34} height={34} priority />
+          : <Image src="/logo-smt.png" alt="Safe Medical Travel" width={113} height={45} priority />}
+      </Link>
       <nav className="flex-1 space-y-0.5 px-2 pt-2">
         {items.map(({ href, label, icon: Icon }) => {
           const active = href === '/dashboard' ? pathname === href : pathname.startsWith(href)

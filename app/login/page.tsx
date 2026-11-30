@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { getLabels } from '@/lib/i18n'
@@ -28,8 +29,8 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center p-4">
       <form onSubmit={onSubmit} className="card w-full max-w-sm p-8 space-y-4">
         <div className="text-center mb-2">
-          <div className="text-2xl font-semibold" style={{ color: 'var(--brand)' }}>Safe Medical Travel</div>
-          <div className="text-sm" style={{ color: 'var(--muted)' }}>Patient Follow-up</div>
+          <Image src="/logo-smt.png" alt="Safe Medical Travel" width={126} height={50} priority className="mx-auto" />
+          <div className="mt-2 text-sm" style={{ color: 'var(--muted)' }}>Patient Follow-up</div>
         </div>
         <div>
           <label className="label">{t.email}</label>
