@@ -156,6 +156,9 @@ const en = {
   futureNote: "Expected = planned & confirmed visits (offer price). Earned = done visits (real price).",
   noPayments: "No payments yet",
   expensesPaid: "Expenses paid",
+  includePlanned: 'Include planned & confirmed',
+  uniquePatients: 'Unique patients',
+  visitsPerMonth: 'Visits per month',
   dashboardSoon: 'Visits, commission and currency summaries arrive in Phase 2–3.',
   lookupTypes: {
     country: 'Countries', city: 'Cities', treatment_category: 'Treatment Categories', treatment: 'Treatments',
@@ -315,6 +318,9 @@ const tr: Labels = {
   futureNote: "Beklenen = planlı ve kesinleşmiş vizitler (teklif fiyatı). Hak edilen = tamamlanan vizitler (gerçek fiyat).",
   noPayments: "Henüz ödeme yok",
   expensesPaid: "Ödenen giderler",
+  includePlanned: 'Planlı ve kesinleşenleri dahil et',
+  uniquePatients: 'Tekil hasta',
+  visitsPerMonth: 'Aylık vizitler',
   dashboardSoon: 'Vizit, komisyon ve para birimi özetleri Faz 2–3 ile gelecek.',
   lookupTypes: {
     country: 'Ülkeler', city: 'Şehirler', treatment_category: 'Tedavi Kategorileri', treatment: 'Tedaviler',
