@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Plus, Trash2 } from 'lucide-react'
+import { Check, Landmark, Plus, Trash2 } from 'lucide-react'
 import { LookupSelect } from '@/components/ui'
 import { useLang } from '@/lib/i18n'
 import { showName, useLookups } from '@/lib/lookups'
@@ -13,17 +13,41 @@ export async function fetchRates() {
   return (data ?? []) as ExchangeRate[]
 }
 
-/** Rate to convert 1 unit of `from` into `to` (direct pair, else inverse pair). */
-export function findRate(rates: ExchangeRate[], from: number, to: number): number | null {
+/** Rate to convert 1 unit of `from` into `to`: direct pair, inverse pair, or cross rate through `pivot` (TRY). */
+export function findRate(rates: ExchangeRate[], from: number, to: number, pivot?: number | null): number | null {
   if (from === to) return 1
   const direct = rates.find((r) => r.from_currency === from && r.to_currency === to)
   if (direct) return Number(direct.rate)
   const inverse = rates.find((r) => r.from_currency === to && r.to_currency === from)
   if (inverse && Number(inverse.rate)) return 1 / Number(inverse.rate)
+  if (pivot != null && pivot !== from && pivot !== to) {
+    const a = findRate(rates, from, pivot)
+    const b = findRate(rates, to, pivot)
+    if (a && b) return a / b
+  }
   return null
 }
 
-/** Admin → Exchange Rates (entered by hand). */
+export type TcmbBulletin = { date: string; rates: { currency: string; rate: number }[] }
+
+export async function fetchTcmb(): Promise<TcmbBulletin | null> {
+  try {
+    const res = await fetch('/api/tcmb')
+    return res.ok ? ((await res.json()) as TcmbBulletin) : null
+  } catch { return null }
+}
+
+/** TCMB bulletin as X → TRY rows, so it can be mixed with (and win over) the stored rates. */
+export function tcmbAsRates(b: TcmbBulletin | null, currencyId: (code: string) => number | undefined): ExchangeRate[] {
+  const tryId = currencyId('TRY')
+  if (!b || tryId == null) return []
+  return b.rates.flatMap((r, i) => {
+    const id = currencyId(r.currency)
+    return id == null ? [] : [{ id: -1 - i, from_currency: id, to_currency: tryId, rate: r.rate, updated_at: b.date }]
+  })
+}
+
+/** Admin → Exchange Rates: pulled from TCMB, or entered by hand. */
 export function ExchangeRates() {
   const { t, lang } = useLang()
   const { list, byId } = useLookups()
@@ -33,6 +57,8 @@ export function ExchangeRates() {
   const [rate, setRate] = useState('')
   const [edits, setEdits] = useState<Record<number, string>>({})
   const [error, setError] = useState('')
+  const [tcmbMsg, setTcmbMsg] = useState('')
+  const [pulling, setPulling] = useState(false)
 
   const load = useCallback(async () => setRates(await fetchRates()), [])
   useEffect(() => {
@@ -59,6 +85,22 @@ export function ExchangeRates() {
     load()
   }
 
+  /** Fetch today's TCMB bulletin and store every currency → TRY (cross rates are derived through TRY). */
+  async function pullTcmb() {
+    setPulling(true); setTcmbMsg(''); setError('')
+    const b = await fetchTcmb()
+    if (!b) { setPulling(false); return setError(t.tcmbFailed) }
+    const byCode = (code: string) => list('currency').find((c) => c.code === code)?.id
+    const rows = tcmbAsRates(b, byCode).map(({ from_currency, to_currency, rate }) => ({
+      from_currency, to_currency, rate: Math.round(rate * 1e6) / 1e6, updated_at: new Date().toISOString(),
+    }))
+    const { error } = await supabase().from('exchange_rates').upsert(rows, { onConflict: 'from_currency,to_currency' })
+    setPulling(false)
+    if (error) return setError(error.message)
+    setTcmbMsg(`✓ TCMB ${b.date.split('-').reverse().join('.')} · ${rows.length} ${t.tcmbStored}`)
+    load()
+  }
+
   async function remove(r: ExchangeRate) {
     if (!confirm(t.confirmDelete)) return
     await supabase().from('exchange_rates').delete().eq('id', r.id)
@@ -67,6 +109,16 @@ export function ExchangeRates() {
 
   return (
     <div className="space-y-3">
+      <div className="card flex flex-wrap items-center justify-between gap-3 p-3">
+        <div className="text-sm">
+          <div className="font-semibold">{t.tcmbTitle}</div>
+          <div className="text-xs" style={{ color: 'var(--muted)' }}>{t.tcmbHint}</div>
+        </div>
+        <button className="btn btn-primary" disabled={pulling} onClick={pullTcmb}>
+          <Landmark size={16} /> {pulling ? t.loading : t.tcmbPull}
+        </button>
+      </div>
+      {tcmbMsg && <p className="text-sm" style={{ color: '#15803D' }}>{tcmbMsg}</p>}
       <p className="text-xs" style={{ color: 'var(--muted)' }}>{t.ratesNote}</p>
       <div className="card flex flex-wrap items-center gap-2 p-3">
         <div className="w-36"><LookupSelect items={list('currency')} value={from} onChange={setFrom} lang={lang} placeholder={t.from} /></div>

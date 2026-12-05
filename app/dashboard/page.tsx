@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Building2, CalendarDays, Users } from 'lucide-react'
+import { Building2, CalendarDays, Landmark, Users } from 'lucide-react'
 import { FinanceCards } from '@/components/FinanceCards'
-import { fetchRates, findRate } from '@/components/ExchangeRates'
+import { fetchRates, fetchTcmb, findRate, tcmbAsRates } from '@/components/ExchangeRates'
 import { StatusBadge } from '@/components/VisitForms'
 import { PageHeader, fmtDate } from '@/components/ui'
 import { useLang } from '@/lib/i18n'
@@ -16,17 +16,19 @@ import { money, visitStart } from '@/lib/visits'
 
 async function fetchDashboard() {
   const sb = supabase()
-  const [fin, patients, expenses, rates] = await Promise.all([
+  const [fin, patients, expenses, rates, tcmb] = await Promise.all([
     fetchFinance(),
     sb.from('patients').select('id', { count: 'exact', head: true }),
     sb.from('expenses').select('currency_id, paid_total'),
     fetchRates(),
+    fetchTcmb(),
   ])
   return {
     ...fin,
     patientCount: patients.count ?? 0,
     expenses: (expenses.data ?? []) as { currency_id: number | null; paid_total: number }[],
     rates,
+    tcmb,
   }
 }
 
@@ -58,11 +60,15 @@ export default function DashboardPage() {
   const targetId = target ?? list('currency').find((c) => c.code === 'GBP')?.id ?? null
   const equivalent = useMemo(() => {
     if (!data || targetId == null) return null
-    const rates: ExchangeRate[] = data.rates
+    // today's TCMB rates win over stored ones; cross rates (EUR → GBP) go through TRY
+    const tryId = list('currency').find((c) => c.code === 'TRY')?.id ?? null
+    const byCode = (code: string) => list('currency').find((c) => c.code === code)?.id
+    const live: ExchangeRate[] = tcmbAsRates(data.tcmb, byCode)
+    const stored: ExchangeRate[] = data.rates
     const totals = { expected: 0, earned: 0, paid: 0, remaining: 0 }
     const missing: number[] = []
     for (const [k, g] of groupBalances(balances, (b) => String(b.currencyId))) {
-      const r = findRate(rates, Number(k), targetId)
+      const r = findRate(live, Number(k), targetId, tryId) ?? findRate(stored, Number(k), targetId, tryId)
       if (r == null) { missing.push(Number(k)); continue }
       totals.expected += g.expected * r
       totals.earned += g.earned * r
@@ -70,7 +76,7 @@ export default function DashboardPage() {
       totals.remaining += g.remaining * r
     }
     return { totals, missing }
-  }, [data, balances, targetId])
+  }, [data, balances, targetId, list])
 
   const now = today()
   const upcoming = (data?.visits ?? [])
@@ -110,6 +116,29 @@ export default function DashboardPage() {
 
       {!data ? <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p> : (
         <>
+          {/* TCMB strip (same idea as Bondlio's dashboard) */}
+          <section className="card grid gap-3 px-4 py-3 lg:grid-cols-[minmax(11rem,1.1fr)_3fr] lg:items-center">
+            <div>
+              <a href="https://www.tcmb.gov.tr/kurlar/kurlar_tr.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
+                <Landmark size={16} color="var(--brand)" /> {t.tcmbRates}
+              </a>
+              <p className="text-xs" style={{ color: '#6B7280' }}>
+                {data.tcmb ? `${t.tcmbBuying} · ${fmtDate(data.tcmb.date)}` : t.tcmbFailed}
+              </p>
+            </div>
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {['GBP', 'EUR', 'USD', 'CHF'].map((code) => {
+                const rate = data.tcmb?.rates.find((r) => r.currency === code)?.rate
+                return (
+                  <div key={code} className="flex items-baseline justify-between gap-2 rounded-lg px-2.5 py-1.5" style={{ background: 'var(--bg)' }}>
+                    <dt className="text-xs font-semibold" style={{ color: '#4B5563' }}>{code}</dt>
+                    <dd className="text-sm font-bold tabular-nums">{rate?.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) ?? '—'}</dd>
+                  </div>
+                )
+              })}
+            </dl>
+          </section>
+
           <FinanceCards balances={balances} expensesPaid={expensesPaid} />
 
           {equivalent && (
