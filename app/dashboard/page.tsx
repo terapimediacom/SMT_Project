@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowRight, CalendarClock, HandCoins, UserPlus, Users } from 'lucide-react'
-import { MonthlyArrivals, monthLabel, monthRange } from '@/components/MonthlyArrivals'
+import { MonthlyArrivals, arrivalsByMonth, monthLabel, monthRange } from '@/components/MonthlyArrivals'
+import { DonutChart } from '@/components/DonutChart'
 import { StatusBadge } from '@/components/VisitForms'
 import { PageHeader, fmtDate } from '@/components/ui'
 import { useLang } from '@/lib/i18n'
@@ -12,7 +13,7 @@ import { supabase } from '@/lib/supabase/client'
 import { type Balance, buildBalances, fetchFinance, today } from '@/lib/finance'
 import { CurrencyPicker, fmtMoney, useFx } from '@/lib/fx'
 import { TINT } from '@/lib/theme'
-import { visitStart } from '@/lib/visits'
+import { STATUS_COLORS, visitStart } from '@/lib/visits'
 
 type Period = 'month' | 'year' | 'all'
 
@@ -41,6 +42,7 @@ export default function DashboardPage() {
   const fx = useFx()
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchDashboard>> | null>(null)
   const [period, setPeriod] = useState<Period>('year')
+  const [chartYear, setChartYear] = useState(today().slice(0, 4))
 
   useEffect(() => {
     let alive = true
@@ -134,7 +136,38 @@ export default function DashboardPage() {
     .sort((a, b) => visitStart(a)!.localeCompare(visitStart(b)!))
 
   // last 5 months, this month, next 6 months
-  const months = monthRange(prevMonth(thisMonth, 5), 12)
+  // ---------- the chosen year: months, summary, countries ----------
+  const months = monthRange(`${chartYear}-01`, 12)
+  const chartYears = [...new Set((data?.visits ?? []).map((v) => visitStart(v)?.slice(0, 4)).filter(Boolean) as string[])].sort()
+  const year = (() => {
+    const vs = (data?.visits ?? []).filter((v) => v.status !== 'cancelled' && v.status !== 'postponed' && visitStart(v)?.startsWith(chartYear))
+    const firstEver = new Map<number, string>()
+    for (const v of data?.visits ?? []) {
+      if (v.status === 'cancelled' || v.status === 'postponed') continue
+      const st = visitStart(v)
+      if (st && (!firstEver.has(v.patient_id) || st < firstEver.get(v.patient_id)!)) firstEver.set(v.patient_id, st)
+    }
+    const patients = new Set(vs.map((v) => v.patient_id))
+    const per = arrivalsByMonth(vs)
+    const busiest = months.map((m) => ({ m, n: per.get(m)?.all.size ?? 0 })).sort((a, b) => b.n - a.n)[0]
+    const activeMonths = months.filter((m) => (per.get(m)?.all.size ?? 0) > 0).length
+    const statusPatients = (st: string) => new Set(vs.filter((v) => v.status === st).map((v) => v.patient_id)).size
+    const countries = new Map<string, Set<number>>()
+    for (const v of vs) {
+      const c = showName(byId(v.patient?.country_id), lang) || '—'
+      if (!countries.has(c)) countries.set(c, new Set())
+      countries.get(c)!.add(v.patient_id)
+    }
+    return {
+      patients: patients.size,
+      newPatients: [...patients].filter((id) => firstEver.get(id)?.startsWith(chartYear)).length,
+      visits: vs.length,
+      busiest,
+      avg: activeMonths ? Math.round((patients.size / activeMonths) * 10) / 10 : 0,
+      done: statusPatients('done'), confirmed: statusPatients('confirmed'), planned: statusPatients('planned'),
+      countries: [...countries.entries()].map(([label, set]) => ({ label, value: set.size })),
+    }
+  })()
 
   const periodLabel: Record<Period, string> = { month: t.thisMonth, year: t.thisYear, all: t.allTime }
   const loading = !data || !fx.ready
@@ -249,14 +282,57 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* ---------------- arrivals per month + next 14 days ---------------- */}
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[3fr_2fr]">
-        <section className="card p-4">
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-sm font-semibold">{t.patientsPerMonth}</h2>
+      {/* ---------------- patients per month (full width) + summary of the chosen year ---------------- */}
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" style={{ background: TINT.dashboard, borderBottom: '1px solid var(--border)' }}>
+          <h2 className="text-sm font-semibold">{t.patientsPerMonth}</h2>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 rounded-lg bg-white p-1" style={{ border: '1px solid var(--border)' }}>
+              {chartYears.map((y) => (
+                <button key={y} onClick={() => setChartYear(y)} className="rounded-md px-2.5 py-1 text-xs font-semibold tabular-nums"
+                  style={{ background: chartYear === y ? 'var(--brand)' : 'transparent', color: chartYear === y ? '#fff' : '#6B7280' }}>
+                  {y}
+                </button>
+              ))}
+            </div>
             <Link href="/dashboard/reports" className="text-xs font-semibold" style={{ color: 'var(--brand)' }}>{t.reports} →</Link>
           </div>
-          {data ? <MonthlyArrivals visits={data.visits} months={months} current={thisMonth} /> : <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p>}
+        </div>
+        {!data ? <p className="p-6 text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p> : (
+          <div className="grid lg:grid-cols-[minmax(0,1fr)_15rem]">
+            <div className="p-4"><MonthlyArrivals visits={data.visits} months={months} current={thisMonth} /></div>
+            <dl className="grid grid-cols-2 content-start gap-x-4 gap-y-3 p-4 text-sm lg:grid-cols-1" style={{ background: '#FAFAFC', borderLeft: '1px solid var(--border)' }}>
+              <Stat label={`${t.uniquePatients} · ${chartYear}`} value={year.patients} strong />
+              <Stat label={t.newPatientsCol} value={year.newPatients} />
+              <Stat label={t.visits} value={year.visits} />
+              <Stat label={t.avgPerMonth} value={year.avg} />
+              <Stat label={t.busiestMonth} value={year.busiest?.n ? `${monthLabel(year.busiest.m, lang)} · ${year.busiest.n}` : '—'} />
+              <div className="col-span-2 lg:col-span-1">
+                <dt className="text-xs" style={{ color: '#6B7280' }}>{t.patients} · {t.status.toLowerCase()}</dt>
+                <dd className="mt-1 space-y-0.5 text-xs">
+                  {(['done', 'confirmed', 'planned'] as const).map((st) => (
+                    <div key={st} className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLORS[st].solid }} />
+                      <span className="flex-1">{t.statusLabels[st]}</span>
+                      <span className="font-semibold tabular-nums">{year[st]}</span>
+                    </div>
+                  ))}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+      </section>
+
+      {/* ---------------- countries + next 14 days ---------------- */}
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[2fr_3fr]">
+        <section className="card overflow-hidden">
+          <div className="px-4 py-3 text-sm font-semibold" style={{ background: TINT.partners, borderBottom: '1px solid var(--border)' }}>
+            {t.patientsByCountry} · {chartYear}
+          </div>
+          <div className="p-4">
+            {data ? <DonutChart data={year.countries} otherLabel={t.other} centerLabel={t.patients.toLowerCase()} /> : <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p>}
+          </div>
         </section>
 
         <section className="card overflow-hidden">
@@ -282,10 +358,13 @@ export default function DashboardPage() {
   )
 }
 
-function prevMonth(ym: string, n: number) {
-  const [y, m] = ym.split('-').map(Number)
-  const d = new Date(Date.UTC(y, m - 1 - n, 1))
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+function Stat({ label, value, strong }: { label: string; value: number | string; strong?: boolean }) {
+  return (
+    <div>
+      <dt className="text-xs" style={{ color: '#6B7280' }}>{label}</dt>
+      <dd className={`tabular-nums ${strong ? 'text-2xl font-bold' : 'text-base font-semibold'}`}>{value}</dd>
+    </div>
+  )
 }
 
 function Kpi({ icon, tint, label, value, sub, href }: { icon: React.ReactNode; tint: string; label: string; value?: number; sub?: string; href: string }) {

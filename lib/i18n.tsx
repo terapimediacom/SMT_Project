@@ -209,6 +209,10 @@ const en = {
   newPatientsCol: "New",
   breakdown: "Breakdown",
   treatmentShareNote: "A patient with several treatments is counted under each of them, so the percentages can add up to more than 100%.",
+  avgPerMonth: "Average per month",
+  busiestMonth: "Busiest month",
+  patientsByCountry: "Patients by country",
+  other: "Other",
   dashboardSoon: 'Visits, commission and currency summaries arrive in Phase 2–3.',
   lookupTypes: {
     country: 'Countries', city: 'Cities', treatment_category: 'Treatment Categories', treatment: 'Treatments',
@@ -421,6 +425,10 @@ const tr: Labels = {
   newPatientsCol: "Yeni",
   breakdown: "Dağılım",
   treatmentShareNote: "Birden fazla tedavi alan hasta her tedavide ayrı sayılır; yüzdelerin toplamı %100’ü geçebilir.",
+  avgPerMonth: "Aylık ortalama",
+  busiestMonth: "En yoğun ay",
+  patientsByCountry: "Ülkelere göre hasta",
+  other: "Diğer",
   dashboardSoon: 'Vizit, komisyon ve para birimi özetleri Faz 2–3 ile gelecek.',
   lookupTypes: {
     country: 'Ülkeler', city: 'Şehirler', treatment_category: 'Tedavi Kategorileri', treatment: 'Tedaviler',
