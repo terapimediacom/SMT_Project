@@ -7,7 +7,7 @@
   --text: #4A4A4A;
   --muted: #9CA3AF;
   --border: #ede9e3;
-  --row-border: #f3f0eb;
+  --row-border: #E5E7EB;
   --row-hover: #f5fbfa;
   --bg: #F7F6FB;
   /* set per page from the menu (lib/theme.ts TINT) — table and card headers use it */

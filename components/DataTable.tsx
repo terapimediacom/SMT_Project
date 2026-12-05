@@ -66,7 +66,7 @@ export function DataTable<T>({ data, columns, globalFilter, emptyText, onRowClic
               <tr
                 key={r.id}
                 className={`border-b last:border-0 hover:bg-[var(--row-hover)] ${onRowClick ? 'cursor-pointer' : ''}`}
-                style={{ borderColor: 'var(--row-border)' }}
+                style={{ borderColor: '#E5E7EB' }}
                 onClick={() => onRowClick?.(r.original)}
               >
                 {r.getVisibleCells().map((c) => (
