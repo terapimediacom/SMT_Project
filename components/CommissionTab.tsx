@@ -53,7 +53,7 @@ export function CommissionTab({ patient }: { patient: Patient }) {
       {balances.length > 0 && (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: '#F9FAFB', color: '#6B7280' }}>
+            <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)', color: 'var(--tint-text)' }}>
               <th className={th}>{t.visit}</th><th className={th}>{t.clinic}</th>
               <th className={`${th} text-right`}>{t.price}</th><th className={`${th} text-right`}>{t.expected}</th>
               <th className={`${th} text-right`}>{t.earned}</th><th className={`${th} text-right`}>{t.paid}</th>

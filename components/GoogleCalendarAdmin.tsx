@@ -130,7 +130,7 @@ export function GoogleCalendarAdmin() {
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b text-left text-xs font-semibold uppercase" style={{ borderColor: 'var(--border)', background: '#F9FAFB', color: '#6B7280' }}>
+              <tr className="border-b text-left text-xs font-semibold uppercase" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)', color: 'var(--tint-text)' }}>
                 <th className="px-3 py-2.5">{t.date}</th>
                 <th className="px-3 py-2.5">{t.gcalEvent}</th>
                 <th className="px-3 py-2.5">{t.visit}</th>

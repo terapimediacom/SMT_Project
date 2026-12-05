@@ -90,7 +90,7 @@ export function VisitsTab({ patient, onChanged }: { patient: Patient; onChanged?
         const clinic = partners.find((p) => p.id === v.clinic_id)?.company
         return (
           <div key={v.id} className="card overflow-hidden" style={{ opacity: v.status === 'cancelled' || v.status === 'postponed' ? 0.6 : 1 }}>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: 'var(--border)', background: '#F9FAFB' }}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)' }}>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="font-semibold">{showName(byId(v.stage_id), lang) || '—'}</span>
                 <StatusBadge status={v.status} />

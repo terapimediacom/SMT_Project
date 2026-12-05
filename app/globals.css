@@ -1,12 +1,18 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --brand: #0F766E;
   --brand-dark: #115E59;
-  --text: #1F2937;
+  --text: #4A4A4A;
   --muted: #9CA3AF;
-  --border: #E5E7EB;
-  --bg: #F8FAFC;
+  --border: #ede9e3;
+  --row-border: #f3f0eb;
+  --row-hover: #f5fbfa;
+  --bg: #F7F6FB;
+  /* set per page from the menu (lib/theme.ts TINT) — table and card headers use it */
+  --page-tint: #F9FAFB;
+  --tint-text: #3F4A5A;
 }
 
 @theme inline {
@@ -25,21 +31,22 @@ body {
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
-  background: #fff;
+  background: var(--bg);
+  color: var(--text);
   outline: none;
 }
-.input:focus { border-color: var(--brand); box-shadow: 0 0 0 2px rgb(15 118 110 / 0.15); }
+.input:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 2px rgb(15 118 110 / 0.12); }
 
 .btn {
   display: inline-flex; align-items: center; gap: 0.375rem;
-  border-radius: 0.5rem; padding: 0.5rem 0.875rem;
+  border-radius: 0.75rem; padding: 0.5rem 1rem;
   font-size: 0.875rem; font-weight: 500; cursor: pointer;
 }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-primary { background: var(--brand); color: #fff; }
-.btn-primary:hover:not(:disabled) { background: var(--brand-dark); }
-.btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
-.btn-ghost:hover { background: #F3F4F6; }
+.btn-primary:hover:not(:disabled) { opacity: 0.9; }
+.btn-ghost { background: #fff; color: var(--text); border: 1px solid var(--border); }
+.btn-ghost:hover { background: var(--bg); }
 
 .label { display: block; font-size: 0.75rem; font-weight: 500; color: #6B7280; margin-bottom: 0.25rem; }
-.card { background: #fff; border: 1px solid var(--border); border-radius: 0.75rem; }
+.card { background: #fff; border: 1px solid var(--border); border-radius: 1rem; }

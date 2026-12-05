@@ -40,12 +40,12 @@ export function DataTable<T>({ data, columns, globalFilter, emptyText, onRowClic
         <table className="w-full text-sm">
           <thead>
             {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id} className="border-b" style={{ borderColor: 'var(--border)', background: '#F9FAFB' }}>
+              <tr key={hg.id} className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)' }}>
                 {hg.headers.map((h) => (
                   <th
                     key={h.id}
-                    className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide select-none whitespace-nowrap"
-                    style={{ color: '#6B7280', cursor: h.column.getCanSort() ? 'pointer' : 'default' }}
+                    className="px-4 py-3 text-left text-xs font-semibold tracking-wide select-none whitespace-nowrap"
+                    style={{ color: 'var(--tint-text)', cursor: h.column.getCanSort() ? 'pointer' : 'default' }}
                     onClick={h.column.getToggleSortingHandler()}
                   >
                     <span className="inline-flex items-center gap-1">
@@ -65,12 +65,12 @@ export function DataTable<T>({ data, columns, globalFilter, emptyText, onRowClic
             {rows.map((r) => (
               <tr
                 key={r.id}
-                className={`border-b last:border-0 hover:bg-gray-50 ${onRowClick ? 'cursor-pointer' : ''}`}
-                style={{ borderColor: 'var(--border)' }}
+                className={`border-b last:border-0 hover:bg-[var(--row-hover)] ${onRowClick ? 'cursor-pointer' : ''}`}
+                style={{ borderColor: 'var(--row-border)' }}
                 onClick={() => onRowClick?.(r.original)}
               >
                 {r.getVisibleCells().map((c) => (
-                  <td key={c.id} className="px-3 py-2.5 align-top">{flexRender(c.column.columnDef.cell, c.getContext())}</td>
+                  <td key={c.id} className="px-4 py-3 align-top">{flexRender(c.column.columnDef.cell, c.getContext())}</td>
                 ))}
               </tr>
             ))}

@@ -98,7 +98,7 @@ export function PaymentForm({ balances, initial, onClose, onSaved }: {
       {clinicId && currencyId && (
         <div className="mt-4">
           {rows.length === 0 ? (
-            <p className="rounded-lg p-4 text-center text-sm" style={{ background: '#F9FAFB', color: 'var(--muted)' }}>{t.noOpenItems}</p>
+            <p className="rounded-lg p-4 text-center text-sm" style={{ background: 'var(--page-tint)', color: 'var(--muted)' }}>{t.noOpenItems}</p>
           ) : (
             <>
               <div className="mb-2 flex justify-end">
@@ -106,7 +106,7 @@ export function PaymentForm({ balances, initial, onClose, onSaved }: {
               </div>
               <div className="max-h-80 overflow-y-auto rounded-lg border" style={{ borderColor: 'var(--border)' }}>
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0" style={{ background: '#F9FAFB' }}>
+                  <thead className="sticky top-0" style={{ background: 'var(--page-tint)' }}>
                     <tr className="text-left text-xs uppercase" style={{ color: '#6B7280' }}>
                       <th className="px-3 py-2 font-medium">{t.patients}</th>
                       <th className="px-2 py-2 font-medium">{t.visit}</th>

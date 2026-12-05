@@ -64,8 +64,8 @@ export function LookupSelect({ items, value, onChange, lang, placeholder = '—'
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-xl font-semibold">{title}</h1>
+    <div className="card mb-3 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <h1 className="whitespace-nowrap text-lg font-bold">{title}</h1>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
     </div>
   )

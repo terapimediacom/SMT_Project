@@ -84,7 +84,7 @@ export default function CommissionsPage() {
           {tab === 'clinic' && (
             <div className="card overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: '#F9FAFB', color: '#6B7280' }}>
+                <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)', color: 'var(--tint-text)' }}>
                   <th className={th}>{t.clinic}</th><th className={th}>{t.currency}</th>
                   <th className={`${th} text-right`}>{t.price}</th><th className={`${th} text-right`}>{t.expected}</th>
                   <th className={`${th} text-right`}>{t.earned}</th><th className={`${th} text-right`}>{t.collected}</th>
@@ -124,7 +124,7 @@ export default function CommissionsPage() {
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> {t.onlyOpen}</label>
               <div className="card overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: '#F9FAFB', color: '#6B7280' }}>
+                  <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)', color: 'var(--tint-text)' }}>
                     <th className={th}>{t.patients}</th><th className={th}>{t.visit}</th><th className={th}>{t.clinic}</th>
                     <th className={`${th} text-right`}>{t.price}</th><th className={`${th} text-right`}>{t.expected}</th>
                     <th className={`${th} text-right`}>{t.earned}</th><th className={`${th} text-right`}>{t.paid}</th>
@@ -162,7 +162,7 @@ export default function CommissionsPage() {
           {tab === 'monthly' && (
             <div className="card overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: '#F9FAFB', color: '#6B7280' }}>
+                <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)', color: 'var(--tint-text)' }}>
                   <th className={th}>{t.monthCol}</th><th className={th}>{t.currency}</th>
                   <th className={`${th} text-right`}>{t.price}</th><th className={`${th} text-right`}>{t.expected}</th>
                   <th className={`${th} text-right`}>{t.earned}</th><th className={`${th} text-right`}>{t.paid}</th>
@@ -195,7 +195,7 @@ export default function CommissionsPage() {
           {tab === 'payments' && (
             <div className="card overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: '#F9FAFB', color: '#6B7280' }}>
+                <thead><tr className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)', color: 'var(--tint-text)' }}>
                   <th className={th}>{t.paidAt}</th><th className={th}>{t.period}</th><th className={th}>{t.clinic}</th>
                   <th className={th}>{t.patients}</th><th className={`${th} text-right`}>{t.amount}</th>
                   <th className={th}>{t.paymentMethod}</th><th className={th}>{t.account}</th><th className="w-20" />

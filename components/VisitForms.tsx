@@ -179,7 +179,7 @@ export function TreatmentForm({ visit, patient, row, defaultCurrencyId, onClose,
           <input className="input" type="number" step="0.5" title={t.rateHint} value={rate} onChange={(e) => setRate(e.target.value)} />
         </Field>
 
-        <div className="col-span-4 grid grid-cols-2 gap-3 rounded-lg p-3 text-sm" style={{ background: '#F9FAFB' }}>
+        <div className="col-span-4 grid grid-cols-2 gap-3 rounded-lg p-3 text-sm" style={{ background: 'var(--page-tint)' }}>
           <div>
             <div className="label">{t.commissionExpected}</div>
             <div className="italic" style={{ color: '#6B7280' }}>{expected != null ? money(expected, cur) : '—'}</div>

@@ -217,7 +217,7 @@ export default function AdminPage() {
           <div className="card overflow-hidden">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b text-left text-xs font-semibold uppercase" style={{ borderColor: 'var(--border)', background: '#F9FAFB', color: '#6B7280' }}>
+                <tr className="border-b text-left text-xs font-semibold uppercase" style={{ borderColor: 'var(--border)', background: 'var(--page-tint)', color: 'var(--tint-text)' }}>
                   {active.parent && <th className="px-3 py-2.5">{t.parent}</th>}
                   <th className="px-3 py-2.5">{t.nameEn}</th>
                   <th className="px-3 py-2.5">{t.nameTr}</th>
