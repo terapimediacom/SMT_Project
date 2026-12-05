@@ -2,33 +2,31 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Building2, CalendarDays, Landmark, Users } from 'lucide-react'
-import { FinanceCards } from '@/components/FinanceCards'
-import { fetchRates, fetchTcmb, findRate, tcmbAsRates } from '@/components/ExchangeRates'
+import { AlertTriangle, ArrowRight, CalendarClock, HandCoins, UserPlus, Users } from 'lucide-react'
+import { MonthlyArrivals, monthLabel, monthRange } from '@/components/MonthlyArrivals'
 import { StatusBadge } from '@/components/VisitForms'
 import { PageHeader, fmtDate } from '@/components/ui'
 import { useLang } from '@/lib/i18n'
 import { showName, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
-import { buildBalances, fetchFinance, groupBalances, today } from '@/lib/finance'
-import type { ExchangeRate } from '@/lib/types'
-import { money, visitStart } from '@/lib/visits'
+import { type Balance, buildBalances, fetchFinance, today } from '@/lib/finance'
+import { CurrencyPicker, fmtMoney, useFx } from '@/lib/fx'
+import { TINT } from '@/lib/theme'
+import { visitStart } from '@/lib/visits'
+
+type Period = 'month' | 'year' | 'all'
 
 async function fetchDashboard() {
   const sb = supabase()
-  const [fin, patients, expenses, rates, tcmb] = await Promise.all([
+  const [fin, patients, expenses] = await Promise.all([
     fetchFinance(),
     sb.from('patients').select('id', { count: 'exact', head: true }),
-    sb.from('expenses').select('currency_id, paid_total'),
-    fetchRates(),
-    fetchTcmb(),
+    sb.from('expenses').select('currency_id, paid_total, expense_date'),
   ])
   return {
     ...fin,
     patientCount: patients.count ?? 0,
-    expenses: (expenses.data ?? []) as { currency_id: number | null; paid_total: number }[],
-    rates,
-    tcmb,
+    expenses: (expenses.data ?? []) as { currency_id: number | null; paid_total: number; expense_date: string }[],
   }
 }
 
@@ -39,9 +37,10 @@ function addDays(d: string, n: number) {
 
 export default function DashboardPage() {
   const { t, lang } = useLang()
-  const { partners, clinics, byId, list } = useLookups()
+  const { partners, byId } = useLookups()
+  const fx = useFx()
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchDashboard>> | null>(null)
-  const [target, setTarget] = useState<number | null>(null)
+  const [period, setPeriod] = useState<Period>('year')
 
   useEffect(() => {
     let alive = true
@@ -49,157 +48,245 @@ export default function DashboardPage() {
     return () => { alive = false }
   }, [])
 
-  const balances = useMemo(() => (data ? buildBalances(data.visits, data.payments) : []), [data])
-  const expensesPaid = useMemo(() => {
-    const m = new Map<number, number>()
-    for (const e of data?.expenses ?? []) if (e.currency_id != null) m.set(e.currency_id, (m.get(e.currency_id) ?? 0) + Number(e.paid_total))
-    return m
-  }, [data])
-
-  // "all currencies ≈ in X" — manual rates; currencies without a rate are skipped and listed
-  const targetId = target ?? list('currency').find((c) => c.code === 'GBP')?.id ?? null
-  const equivalent = useMemo(() => {
-    if (!data || targetId == null) return null
-    // today's TCMB rates win over stored ones; cross rates (EUR → GBP) go through TRY
-    const tryId = list('currency').find((c) => c.code === 'TRY')?.id ?? null
-    const byCode = (code: string) => list('currency').find((c) => c.code === code)?.id
-    const live: ExchangeRate[] = tcmbAsRates(data.tcmb, byCode)
-    const stored: ExchangeRate[] = data.rates
-    const totals = { expected: 0, earned: 0, paid: 0, remaining: 0 }
-    const missing: number[] = []
-    for (const [k, g] of groupBalances(balances, (b) => String(b.currencyId))) {
-      const r = findRate(live, Number(k), targetId, tryId) ?? findRate(stored, Number(k), targetId, tryId)
-      if (r == null) { missing.push(Number(k)); continue }
-      totals.expected += g.expected * r
-      totals.earned += g.earned * r
-      totals.paid += g.paid * r
-      totals.remaining += g.remaining * r
-    }
-    return { totals, missing }
-  }, [data, balances, targetId, list])
-
   const now = today()
+  const thisMonth = now.slice(0, 7)
+  const thisYear = now.slice(0, 4)
+  const inPeriod = (date: string | null | undefined) =>
+    !!date && (period === 'all' || (period === 'year' ? date.startsWith(thisYear) : date.startsWith(thisMonth)))
+  const sym = (fx.target?.extra?.symbol as string) ?? ''
+  const money = (n: number | null | undefined) => fmtMoney(n, sym)
+
+  const balances = useMemo(() => (data ? buildBalances(data.visits, data.payments) : []), [data])
+
+  // ---------- patients ----------
+  const people = (() => {
+    const visits = (data?.visits ?? []).filter((v) => v.status !== 'cancelled' && v.status !== 'postponed')
+    const firstStart = new Map<number, string>()
+    for (const v of visits) {
+      const s = visitStart(v)
+      if (s && (!firstStart.has(v.patient_id) || s < firstStart.get(v.patient_id)!)) firstStart.set(v.patient_id, s)
+    }
+    const monthPatients = new Set(visits.filter((v) => visitStart(v)?.startsWith(thisMonth)).map((v) => v.patient_id))
+    const newThisMonth = [...firstStart.entries()].filter(([, s]) => s.startsWith(thisMonth)).length
+    const soon = visits.filter((v) => (v.status === 'planned' || v.status === 'confirmed') && (visitStart(v) ?? '') >= now && (visitStart(v) ?? '') <= addDays(now, 30))
+    const treatedYear = new Set(visits.filter((v) => v.status === 'done' && (v.completed_date ?? visitStart(v) ?? '').startsWith(thisYear)).map((v) => v.patient_id))
+    return {
+      monthPatients: monthPatients.size,
+      newThisMonth,
+      soonPatients: new Set(soon.map((v) => v.patient_id)).size,
+      soonConfirmed: new Set(soon.filter((v) => v.status === 'confirmed').map((v) => v.patient_id)).size,
+      treatedYear: treatedYear.size,
+    }
+  })()
+
+  // ---------- money (converted to the display currency) ----------
+  const fin = (() => {
+    if (!data) return null
+    const missing = new Set<number>()
+    const add = (r: { total: number; missing: number[] }) => { r.missing.forEach((m) => missing.add(m)); return r.total }
+    const receivable = add(fx.sum(balances.filter((b) => b.remaining > 0.004), (b) => b.currencyId, (b) => b.remaining))
+    const expected = add(fx.sum(balances, (b) => b.currencyId, (b) => b.expected))
+    const earned = add(fx.sum(balances.filter((b) => b.status === 'done' && inPeriod(b.month ? b.month + '-01' : null)), (b) => b.currencyId, (b) => b.earned))
+    const collected = add(fx.sum(data.payments.filter((p) => inPeriod(p.paid_at)), (p) => p.currency_id, (p) => Number(p.amount)))
+    const expenses = add(fx.sum(data.expenses.filter((e) => inPeriod(e.expense_date)), (e) => e.currency_id, (e) => Number(e.paid_total)))
+    const open = balances.filter((b) => b.remaining > 0.004)
+    return {
+      receivable, expected, earned, collected, expenses, net: collected - expenses,
+      openVisits: open.length, openPatients: new Set(open.map((b) => b.patientId)).size,
+      missing: [...missing],
+    }
+  })()
+
+  // ---------- receivables per clinic ----------
+  const clinics = (() => {
+    const m = new Map<number | null, { rows: Balance[]; byCur: Map<number, number> }>()
+    for (const b of balances) {
+      if (b.remaining <= 0.004) continue
+      const g = m.get(b.clinicId) ?? { rows: [] as Balance[], byCur: new Map<number, number>() }
+      g.rows.push(b)
+      g.byCur.set(b.currencyId, (g.byCur.get(b.currencyId) ?? 0) + b.remaining)
+      m.set(b.clinicId, g)
+    }
+    return [...m.entries()].map(([clinicId, g]) => ({
+      clinicId,
+      name: partners.find((p) => p.id === clinicId)?.company ?? '—',
+      total: fx.sum(g.rows, (b) => b.currencyId, (b) => b.remaining).total,
+      byCur: [...g.byCur.entries()],
+      patients: new Set(g.rows.map((b) => b.patientId)).size,
+      oldest: g.rows.map((b) => b.month).filter(Boolean).sort()[0] as string | undefined,
+    })).sort((a, b) => b.total - a.total)
+  })()
+  const clinicMax = Math.max(1, ...clinics.map((c) => c.total))
+
   const upcoming = (data?.visits ?? [])
-    .filter((v) => v.status === 'planned' || v.status === 'confirmed')
-    .filter((v) => { const s = visitStart(v); return s != null && s >= now && s <= addDays(now, 14) })
+    .filter((v) => (v.status === 'planned' || v.status === 'confirmed') && (visitStart(v) ?? '') >= now && (visitStart(v) ?? '') <= addDays(now, 14))
     .sort((a, b) => visitStart(a)!.localeCompare(visitStart(b)!))
 
-  const thisMonth = now.slice(0, 7)
-  const monthVisits = (data?.visits ?? []).filter((v) => visitStart(v)?.startsWith(thisMonth) && v.status !== 'cancelled' && v.status !== 'postponed')
+  // last 5 months, this month, next 6 months
+  const months = monthRange(prevMonth(thisMonth, 5), 12)
 
-  const byClinic = [...groupBalances(balances, (b) => `${b.clinicId}:${b.currencyId}`).entries()]
-    .filter(([, g]) => g.remaining > 0.004)
-    .sort((a, b) => b[1].remaining - a[1].remaining)
-    .slice(0, 8)
-
-  const tiles = [
-    { label: t.patients, value: data?.patientCount, href: '/dashboard/patients', icon: Users },
-    { label: `${t.visits} · ${thisMonth}`, value: data ? monthVisits.length : undefined, href: '/dashboard/calendar', icon: CalendarDays },
-    { label: t.partners, value: clinics.length, href: '/dashboard/partners', icon: Building2 },
-  ]
+  const periodLabel: Record<Period, string> = { month: t.thisMonth, year: t.thisYear, all: t.allTime }
+  const loading = !data || !fx.ready
 
   return (
-    <div className="space-y-6">
-      <PageHeader title={t.dashboard} />
+    <div className="space-y-3">
+      <PageHeader title={t.dashboard}>
+        <span className="text-xs" style={{ color: 'var(--muted)' }}>
+          {fx.tcmbDate ? `${t.tcmbRates} · ${fmtDate(fx.tcmbDate)}` : ''}
+        </span>
+        <CurrencyPicker fx={fx} />
+      </PageHeader>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {tiles.map(({ label, value, href, icon: Icon }) => (
-          <Link key={href} href={href} className="card flex items-center gap-4 p-5 hover:shadow-sm">
-            <div className="rounded-lg p-2.5" style={{ background: '#F0FDFA' }}><Icon size={20} color="var(--brand)" /></div>
-            <div>
-              <div className="text-2xl font-semibold">{value ?? '…'}</div>
-              <div className="text-sm" style={{ color: '#6B7280' }}>{label}</div>
-            </div>
-          </Link>
-        ))}
+      {/* ---------------- patients ---------------- */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi icon={<Users size={18} />} tint={TINT.patients} label={t.totalPatients} value={data?.patientCount} href="/dashboard/patients" />
+        <Kpi icon={<UserPlus size={18} />} tint={TINT.dashboard} label={t.patientsThisMonth} value={data ? people.monthPatients : undefined}
+          sub={data ? `${monthLabel(thisMonth, lang)} · ${people.newThisMonth} ${t.newPatientsShort}` : undefined} href="/dashboard/calendar" />
+        <Kpi icon={<CalendarClock size={18} />} tint={TINT.calendar} label={t.arrivingNext30} value={data ? people.soonPatients : undefined}
+          sub={data ? `${people.soonConfirmed} ${t.statusLabels.confirmed.toLowerCase()} · ${people.soonPatients - people.soonConfirmed} ${t.statusLabels.planned.toLowerCase()}` : undefined} href="/dashboard/calendar" />
+        <Kpi icon={<HandCoins size={18} />} tint={TINT.commissions} label={`${t.treatedPatients} · ${thisYear}`} value={data ? people.treatedYear : undefined} href="/dashboard/reports" />
       </div>
 
-      {!data ? <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p> : (
-        <>
-          {/* TCMB strip (same idea as Bondlio's dashboard) */}
-          <section className="card grid gap-3 px-4 py-3 lg:grid-cols-[minmax(11rem,1.1fr)_3fr] lg:items-center">
-            <div>
-              <a href="https://www.tcmb.gov.tr/kurlar/kurlar_tr.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
-                <Landmark size={16} color="var(--brand)" /> {t.tcmbRates}
-              </a>
-              <p className="text-xs" style={{ color: '#6B7280' }}>
-                {data.tcmb ? `${t.tcmbBuying} · ${fmtDate(data.tcmb.date)}` : t.tcmbFailed}
-              </p>
-            </div>
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {['GBP', 'EUR', 'USD', 'CHF'].map((code) => {
-                const rate = data.tcmb?.rates.find((r) => r.currency === code)?.rate
-                return (
-                  <div key={code} className="flex items-baseline justify-between gap-2 rounded-lg px-2.5 py-1.5" style={{ background: 'var(--bg)' }}>
-                    <dt className="text-xs font-semibold" style={{ color: '#4B5563' }}>{code}</dt>
-                    <dd className="text-sm font-bold tabular-nums">{rate?.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) ?? '—'}</dd>
-                  </div>
-                )
-              })}
-            </dl>
-          </section>
-
-          <FinanceCards balances={balances} expensesPaid={expensesPaid} />
-
-          {equivalent && (
-            <div className="card flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm">
-              <div className="flex items-center gap-2">
-                <span style={{ color: '#6B7280' }}>{t.equivalentIn}</span>
-                <select className="input !w-28 !py-1" value={targetId ?? ''} onChange={(e) => setTarget(Number(e.target.value))}>
-                  {list('currency').map((c) => <option key={c.id} value={c.id}>{showName(c, lang)}</option>)}
-                </select>
+      {/* ---------------- money ---------------- */}
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" style={{ background: 'var(--page-tint)', borderBottom: '1px solid var(--border)' }}>
+          <h2 className="text-sm font-semibold">{t.commission} · {fx.target?.code}</h2>
+          <div className="flex items-center gap-1 rounded-lg bg-white p-1" style={{ border: '1px solid var(--border)' }}>
+            {(['month', 'year', 'all'] as Period[]).map((p) => (
+              <button key={p} onClick={() => setPeriod(p)} className="rounded-md px-2.5 py-1 text-xs font-semibold"
+                style={{ background: period === p ? 'var(--brand)' : 'transparent', color: period === p ? '#fff' : '#6B7280' }}>
+                {periodLabel[p]}
+              </button>
+            ))}
+          </div>
+        </div>
+        {loading || !fin ? <p className="p-6 text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p> : (
+          <div className="grid gap-0 lg:grid-cols-[minmax(0,1.1fr)_2fr]">
+            {/* the number that matters most: what clinics still owe */}
+            <Link href="/dashboard/commissions" className="flex flex-col justify-between gap-3 p-5 hover:bg-[#fff8f3]" style={{ background: '#FFF7ED', borderRight: '1px solid var(--border)' }}>
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: '#C2410C' }}>{t.toBeCollectedFromClinics}</div>
+                <div className="mt-1 text-3xl font-bold tabular-nums" style={{ color: '#C2410C' }}>{money(fin.receivable)}</div>
+                <div className="mt-1 text-xs" style={{ color: '#9A3412' }}>{fin.openPatients} {t.patients.toLowerCase()} · {fin.openVisits} {t.visits.toLowerCase()} · {t.allTime.toLowerCase()}</div>
               </div>
-              <span><span style={{ color: '#9CA3AF' }}>{t.expected}:</span> {money(equivalent.totals.expected, byId(targetId))}</span>
-              <span><span style={{ color: '#6B7280' }}>{t.earned}:</span> {money(equivalent.totals.earned, byId(targetId))}</span>
-              <span><span style={{ color: '#15803D' }}>{t.collected}:</span> {money(equivalent.totals.paid, byId(targetId))}</span>
-              <span className="font-semibold"><span style={{ color: '#C2410C' }}>{t.toBeCollected}:</span> {money(equivalent.totals.remaining, byId(targetId))}</span>
-              {equivalent.missing.length > 0 && (
-                <span className="text-xs" style={{ color: '#D97706' }}>
-                  ⚠ {t.exchangeRates}: {equivalent.missing.map((id) => showName(byId(id), lang)).join(', ')} → {showName(byId(targetId), lang)}
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <div className="card">
-              <div className="border-b px-4 py-3 text-sm font-semibold" style={{ borderColor: 'var(--border)' }}>{t.upcomingVisits}</div>
-              {upcoming.length === 0 && <p className="px-4 py-6 text-center text-sm" style={{ color: 'var(--muted)' }}>{t.noData}</p>}
-              {upcoming.map((v) => (
-                <Link key={v.id} href={`/dashboard/patients/${v.patient_id}?tab=visits`} className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-sm last:border-0 hover:bg-gray-50" style={{ borderColor: 'var(--border)' }}>
-                  <div>
-                    <div className="font-medium">{v.patient?.full_name}</div>
-                    <div className="text-xs" style={{ color: 'var(--muted)' }}>
-                      {showName(byId(v.stage_id), lang)} · {partners.find((p) => p.id === v.clinic_id)?.company}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="whitespace-nowrap">{fmtDate(visitStart(v))}</span>
-                    <StatusBadge status={v.status} />
-                  </div>
-                </Link>
-              ))}
-            </div>
-
-            <div className="card">
-              <div className="flex items-center justify-between border-b px-4 py-3 text-sm font-semibold" style={{ borderColor: 'var(--border)' }}>
-                {t.outstandingByClinic}
-                <Link href="/dashboard/commissions" className="text-xs font-medium" style={{ color: 'var(--brand)' }}>{t.commissions} →</Link>
-              </div>
-              {byClinic.length === 0 && <p className="px-4 py-6 text-center text-sm" style={{ color: 'var(--muted)' }}>{t.noData}</p>}
-              {byClinic.map(([k, g]) => {
-                const [cid, curId] = k.split(':')
-                return (
-                  <div key={k} className="flex items-center justify-between border-b px-4 py-2.5 text-sm last:border-0" style={{ borderColor: 'var(--border)' }}>
-                    <span>{partners.find((p) => String(p.id) === cid)?.company ?? '—'}</span>
-                    <span className="font-semibold" style={{ color: '#C2410C' }}>{money(g.remaining, byId(Number(curId)))}</span>
-                  </div>
-                )
-              })}
+              <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: '#C2410C' }}>{t.commissions} <ArrowRight size={13} /></span>
+            </Link>
+            <div className="grid grid-cols-2 sm:grid-cols-3">
+              <Money label={`${t.earned} · ${periodLabel[period]}`} value={money(fin.earned)} />
+              <Money label={`${t.collected} · ${periodLabel[period]}`} value={money(fin.collected)} color="#15803D" />
+              <Money label={t.expectedPipeline} value={money(fin.expected)} color="#6B7280" hint={t.expectedHint} />
+              <Money label={`${t.expensesPaid} · ${periodLabel[period]}`} value={money(fin.expenses)} color="#B91C1C" />
+              <Money label={`${t.netShort} · ${periodLabel[period]}`} value={money(fin.net)} color="var(--brand)" strong />
             </div>
           </div>
-        </>
-      )}
+        )}
+        {fin && fin.missing.length > 0 && (
+          <p className="flex items-center gap-1.5 px-4 py-2 text-xs" style={{ color: '#B45309', borderTop: '1px solid var(--border)' }}>
+            <AlertTriangle size={13} /> {t.noRateFor}: {fin.missing.map((id) => showName(byId(id), lang)).join(', ')}
+          </p>
+        )}
+      </section>
+
+      {/* ---------------- clinics that owe us ---------------- */}
+      <section className="card overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3" style={{ background: TINT.commissions, borderBottom: '1px solid var(--border)' }}>
+          <h2 className="text-sm font-semibold">{t.receivablesByClinic}</h2>
+          <Link href="/dashboard/commissions" className="text-xs font-semibold" style={{ color: 'var(--brand)' }}>{t.recordPayment} →</Link>
+        </div>
+        {loading ? <p className="p-6 text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p> : clinics.length === 0 ? (
+          <p className="p-6 text-center text-sm" style={{ color: 'var(--muted)' }}>{t.nothingOwed}</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs" style={{ color: 'var(--tint-text)', borderBottom: '1px solid var(--border)' }}>
+                <th className="px-4 py-2 font-semibold">{t.clinic}</th>
+                <th className="px-3 py-2 text-right font-semibold">{t.patients}</th>
+                <th className="hidden px-3 py-2 font-semibold md:table-cell">{t.oldestUnpaid}</th>
+                <th className="hidden px-3 py-2 font-semibold sm:table-cell">{t.byCurrency}</th>
+                <th className="w-[38%] px-4 py-2 font-semibold">{t.toBeCollected} · {fx.target?.code}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clinics.map((c) => (
+                <tr key={String(c.clinicId)} style={{ borderBottom: '1px solid #E5E7EB' }}>
+                  <td className="px-4 py-2.5 font-medium">{c.name}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{c.patients}</td>
+                  <td className="hidden px-3 py-2.5 md:table-cell" style={{ color: '#6B7280' }}>{c.oldest ? monthLabel(c.oldest, lang) : '—'}</td>
+                  <td className="hidden px-3 py-2.5 text-xs sm:table-cell" style={{ color: '#6B7280' }}>
+                    {c.byCur.map(([cur, v]) => `${(byId(cur)?.extra?.symbol as string) ?? ''}${v.toLocaleString('en-GB', { maximumFractionDigits: 0 })}`).join(' · ')}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-2.5 flex-1 rounded-full" style={{ background: '#F3F4F6' }}>
+                        <div className="h-2.5 rounded-full" style={{ width: `${(c.total / clinicMax) * 100}%`, minWidth: 3, background: '#F97316' }} />
+                      </div>
+                      <span className="w-24 text-right font-semibold tabular-nums" style={{ color: '#C2410C' }}>{money(c.total)}</span>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {/* ---------------- arrivals per month + next 14 days ---------------- */}
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[3fr_2fr]">
+        <section className="card p-4">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-sm font-semibold">{t.patientsPerMonth}</h2>
+            <Link href="/dashboard/reports" className="text-xs font-semibold" style={{ color: 'var(--brand)' }}>{t.reports} →</Link>
+          </div>
+          {data ? <MonthlyArrivals visits={data.visits} months={months} current={thisMonth} /> : <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p>}
+        </section>
+
+        <section className="card overflow-hidden">
+          <div className="px-4 py-3 text-sm font-semibold" style={{ background: TINT.calendar, borderBottom: '1px solid var(--border)' }}>{t.upcomingVisits}</div>
+          {data && upcoming.length === 0 && <p className="px-4 py-6 text-center text-sm" style={{ color: 'var(--muted)' }}>{t.noData}</p>}
+          {upcoming.map((v) => (
+            <Link key={v.id} href={`/dashboard/patients/${v.patient_id}?tab=visits`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-[var(--row-hover)]" style={{ borderBottom: '1px solid #E5E7EB' }}>
+              <div className="min-w-0">
+                <div className="truncate font-medium">{v.patient?.full_name}</div>
+                <div className="truncate text-xs" style={{ color: 'var(--muted)' }}>
+                  {showName(byId(v.stage_id), lang)} · {partners.find((p) => p.id === v.clinic_id)?.company}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className="whitespace-nowrap tabular-nums">{fmtDate(visitStart(v))}</span>
+                <StatusBadge status={v.status} />
+              </div>
+            </Link>
+          ))}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function prevMonth(ym: string, n: number) {
+  const [y, m] = ym.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 - n, 1))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+function Kpi({ icon, tint, label, value, sub, href }: { icon: React.ReactNode; tint: string; label: string; value?: number; sub?: string; href: string }) {
+  return (
+    <Link href={href} className="card flex items-start gap-3 p-4 hover:shadow-sm">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: tint, color: '#374151' }}>{icon}</span>
+      <div className="min-w-0">
+        <div className="text-2xl font-bold tabular-nums">{value ?? '…'}</div>
+        <div className="truncate text-xs font-medium" style={{ color: '#6B7280' }}>{label}</div>
+        {sub && <div className="mt-0.5 truncate text-xs" style={{ color: 'var(--muted)' }}>{sub}</div>}
+      </div>
+    </Link>
+  )
+}
+
+function Money({ label, value, color, strong, hint }: { label: string; value: string; color?: string; strong?: boolean; hint?: string }) {
+  return (
+    <div className="p-4" style={{ borderBottom: '1px solid #F3F4F6', borderRight: '1px solid #F3F4F6' }} title={hint}>
+      <div className="text-xs" style={{ color: '#6B7280' }}>{label}</div>
+      <div className={`mt-1 tabular-nums ${strong ? 'text-xl font-bold' : 'text-lg font-semibold'}`} style={{ color }}>{value}</div>
     </div>
   )
 }

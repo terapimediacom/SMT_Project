@@ -11,8 +11,9 @@ import { visitStart } from '@/lib/visits'
  */
 
 export type FinVisit = Pick<Visit, 'id' | 'patient_id' | 'clinic_id' | 'stage_id' | 'status' | 'planned_date' | 'confirmed_date' | 'completed_date'> & {
-  patient: { id: number; full_name: string } | null
+  patient: { id: number; full_name: string; country_id: number | null; city_id: number | null; source_id: number | null } | null
   visit_treatments: {
+    treatment_id: number | null
     currency_id: number | null
     offer_price: number | null
     real_price: number | null
@@ -43,8 +44,8 @@ export type Balance = {
 export async function fetchFinance(filter?: { patientId?: number }) {
   const sb = supabase()
   let vq = sb.from('visits').select(
-    'id, patient_id, clinic_id, stage_id, status, planned_date, confirmed_date, completed_date, patient:patients(id, full_name), ' +
-    'visit_treatments(currency_id, offer_price, real_price, commission_expected, commission_real)',
+    'id, patient_id, clinic_id, stage_id, status, planned_date, confirmed_date, completed_date, patient:patients(id, full_name, country_id, city_id, source_id), ' +
+    'visit_treatments(treatment_id, currency_id, offer_price, real_price, commission_expected, commission_real)',
   )
   let pq = sb.from('commission_payments').select('*').order('paid_at', { ascending: false })
   if (filter?.patientId) {
