@@ -55,6 +55,8 @@ export default function DashboardPage() {
     !!date && (period === 'all' || (period === 'year' ? date.startsWith(thisYear) : date.startsWith(thisMonth)))
   const sym = (fx.target?.extra?.symbol as string) ?? ''
   const money = (n: number | null | undefined) => fmtMoney(n, sym)
+  const curSym = (id: number) => (byId(id)?.extra?.symbol as string) ?? ''
+  const nat = (xs: [number, number][]) => xs.map(([c, v]) => fmtMoney(v, curSym(c)))
 
   const balances = useMemo(() => (data ? buildBalances(data.visits, data.payments) : []), [data])
 
@@ -84,14 +86,23 @@ export default function DashboardPage() {
     if (!data) return null
     const missing = new Set<number>()
     const add = (r: { total: number; missing: number[] }) => { r.missing.forEach((m) => missing.add(m)); return r.total }
-    const receivable = add(fx.sum(balances.filter((b) => b.remaining > 0.004), (b) => b.currencyId, (b) => b.remaining))
-    const expected = add(fx.sum(balances, (b) => b.currencyId, (b) => b.expected))
-    const earned = add(fx.sum(balances.filter((b) => b.status === 'done' && inPeriod(b.month ? b.month + '-01' : null)), (b) => b.currencyId, (b) => b.earned))
-    const collected = add(fx.sum(data.payments.filter((p) => inPeriod(p.paid_at)), (p) => p.currency_id, (p) => Number(p.amount)))
-    const expenses = add(fx.sum(data.expenses.filter((e) => inPeriod(e.expense_date)), (e) => e.currency_id, (e) => Number(e.paid_total)))
-    const open = balances.filter((b) => b.remaining > 0.004)
+    // one figure in the display currency + the same figure split by original currency
+    const both = <T,>(rows: T[], cur: (r: T) => number | null, amt: (r: T) => number) => ({
+      total: add(fx.sum(rows, cur, amt)),
+      native: native(rows, cur, amt),
+    })
+    const openRows = balances.filter((b) => b.remaining > 0.004)
+    const receivable = both(openRows, (b) => b.currencyId, (b) => b.remaining)
+    const expected = both(balances, (b) => b.currencyId, (b) => b.expected)
+    const earned = both(balances.filter((b) => b.status === 'done' && inPeriod(b.month ? b.month + '-01' : null)), (b) => b.currencyId, (b) => b.earned)
+    const collected = both(data.payments.filter((p) => inPeriod(p.paid_at)), (p) => p.currency_id, (p) => Number(p.amount))
+    const expenses = both(data.expenses.filter((e) => inPeriod(e.expense_date)), (e) => e.currency_id, (e) => Number(e.paid_total))
+    const netNative = new Map(collected.native)
+    for (const [c, v] of expenses.native) netNative.set(c, (netNative.get(c) ?? 0) - v)
+    const open = openRows
     return {
-      receivable, expected, earned, collected, expenses, net: collected - expenses,
+      receivable, expected, earned, collected, expenses,
+      net: { total: collected.total - expenses.total, native: [...netNative.entries()].filter(([, v]) => Math.abs(v) > 0.004) },
       openVisits: open.length, openPatients: new Set(open.map((b) => b.patientId)).size,
       missing: [...missing],
     }
@@ -166,17 +177,25 @@ export default function DashboardPage() {
             <Link href="/dashboard/commissions" className="flex flex-col justify-between gap-3 p-5 hover:bg-[#fff8f3]" style={{ background: '#FFF7ED', borderRight: '1px solid var(--border)' }}>
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: '#C2410C' }}>{t.toBeCollectedFromClinics}</div>
-                <div className="mt-1 text-3xl font-bold tabular-nums" style={{ color: '#C2410C' }}>{money(fin.receivable)}</div>
+                <div className="mt-1 text-3xl font-bold tabular-nums" style={{ color: '#C2410C' }}>{money(fin.receivable.total)}</div>
+                <div className="mt-2 space-y-0.5">
+                  {fin.receivable.native.map(([c, v]) => (
+                    <div key={c} className="flex items-baseline justify-between gap-4 text-sm tabular-nums" style={{ color: '#9A3412' }}>
+                      <span className="text-xs font-semibold">{byId(c)?.code}</span>
+                      <span className="font-semibold">{fmtMoney(v, curSym(c))}</span>
+                    </div>
+                  ))}
+                </div>
                 <div className="mt-1 text-xs" style={{ color: '#9A3412' }}>{fin.openPatients} {t.patients.toLowerCase()} · {fin.openVisits} {t.visits.toLowerCase()} · {t.allTime.toLowerCase()}</div>
               </div>
               <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: '#C2410C' }}>{t.commissions} <ArrowRight size={13} /></span>
             </Link>
             <div className="grid grid-cols-2 sm:grid-cols-3">
-              <Money label={`${t.earned} · ${periodLabel[period]}`} value={money(fin.earned)} />
-              <Money label={`${t.collected} · ${periodLabel[period]}`} value={money(fin.collected)} color="#15803D" />
-              <Money label={t.expectedPipeline} value={money(fin.expected)} color="#6B7280" hint={t.expectedHint} />
-              <Money label={`${t.expensesPaid} · ${periodLabel[period]}`} value={money(fin.expenses)} color="#B91C1C" />
-              <Money label={`${t.netShort} · ${periodLabel[period]}`} value={money(fin.net)} color="var(--brand)" strong />
+              <Money label={`${t.earned} · ${periodLabel[period]}`} value={money(fin.earned.total)} native={nat(fin.earned.native)} />
+              <Money label={`${t.collected} · ${periodLabel[period]}`} value={money(fin.collected.total)} native={nat(fin.collected.native)} color="#15803D" />
+              <Money label={t.expectedPipeline} value={money(fin.expected.total)} native={nat(fin.expected.native)} color="#6B7280" hint={t.expectedHint} />
+              <Money label={`${t.expensesPaid} · ${periodLabel[period]}`} value={money(fin.expenses.total)} native={nat(fin.expenses.native)} color="#B91C1C" />
+              <Money label={`${t.netShort} · ${periodLabel[period]}`} value={money(fin.net.total)} native={nat(fin.net.native)} color="var(--brand)" strong />
             </div>
           </div>
         )}
@@ -213,7 +232,7 @@ export default function DashboardPage() {
                   <td className="px-3 py-2.5 text-right tabular-nums">{c.patients}</td>
                   <td className="hidden px-3 py-2.5 md:table-cell" style={{ color: '#6B7280' }}>{c.oldest ? monthLabel(c.oldest, lang) : '—'}</td>
                   <td className="hidden px-3 py-2.5 text-xs sm:table-cell" style={{ color: '#6B7280' }}>
-                    {c.byCur.map(([cur, v]) => `${(byId(cur)?.extra?.symbol as string) ?? ''}${v.toLocaleString('en-GB', { maximumFractionDigits: 0 })}`).join(' · ')}
+                    {c.byCur.map(([cur, v]) => fmtMoney(v, curSym(cur))).join(' · ')}
                   </td>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center gap-3">
@@ -282,11 +301,28 @@ function Kpi({ icon, tint, label, value, sub, href }: { icon: React.ReactNode; t
   )
 }
 
-function Money({ label, value, color, strong, hint }: { label: string; value: string; color?: string; strong?: boolean; hint?: string }) {
+function Money({ label, value, native, color, strong, hint }: { label: string; value: string; native?: string[]; color?: string; strong?: boolean; hint?: string }) {
   return (
     <div className="p-4" style={{ borderBottom: '1px solid #F3F4F6', borderRight: '1px solid #F3F4F6' }} title={hint}>
       <div className="text-xs" style={{ color: '#6B7280' }}>{label}</div>
       <div className={`mt-1 tabular-nums ${strong ? 'text-xl font-bold' : 'text-lg font-semibold'}`} style={{ color }}>{value}</div>
+      {native && native.length > 0 && (
+        <div className="mt-1 space-y-0.5 text-xs tabular-nums" style={{ color: '#6B7280' }}>
+          {native.map((n) => <div key={n}>{n}</div>)}
+        </div>
+      )}
     </div>
   )
+}
+
+/** Sum per original currency → [[currencyId, total], …], largest first. */
+function native<T>(rows: T[], cur: (r: T) => number | null, amt: (r: T) => number): [number, number][] {
+  const m = new Map<number, number>()
+  for (const r of rows) {
+    const c = cur(r)
+    const a = amt(r)
+    if (c == null || !a) continue
+    m.set(c, (m.get(c) ?? 0) + a)
+  }
+  return [...m.entries()].filter(([, v]) => Math.abs(v) > 0.004).sort((a, b) => b[1] - a[1])
 }
