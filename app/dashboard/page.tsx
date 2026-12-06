@@ -307,7 +307,15 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" style={{ background: TINT.dashboard, borderBottom: '1px solid var(--border)' }}>
           <h2 className="text-sm font-semibold">{t.patientsPerMonth}</h2>
           <div className="flex items-center gap-3">
-            <span className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--brand)' }}>{year || t.allTime}</span>
+            {/* same filter as the page header: picking a year here changes the whole page */}
+            <div className="flex items-center gap-1 rounded-lg bg-white p-1" style={{ border: '1px solid var(--border)' }}>
+              {['', ...years].map((y) => (
+                <button key={y || 'all'} onClick={() => { setYear(y); if (!y) setMonth('') }} className="rounded-md px-2.5 py-1 text-xs font-semibold tabular-nums"
+                  style={{ background: year === y ? 'var(--brand)' : 'transparent', color: year === y ? '#fff' : '#6B7280' }}>
+                  {y || t.allTime}
+                </button>
+              ))}
+            </div>
             <Link href="/dashboard/reports" className="text-xs font-semibold" style={{ color: 'var(--brand)' }}>{t.reports} →</Link>
           </div>
         </div>
