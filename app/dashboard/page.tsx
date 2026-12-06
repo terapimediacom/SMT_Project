@@ -152,9 +152,12 @@ export default function DashboardPage() {
       if (st && (!firstEver.has(v.patient_id) || st < firstEver.get(v.patient_id)!)) firstEver.set(v.patient_id, st)
     }
     const patients = new Set(vs.map((v) => v.patient_id))
-    const per = arrivalsByMonth(vs)
+    // average / busiest month always look at the whole chart (the year), even when one month is picked
+    const chartVisits = (data?.visits ?? []).filter((v) => v.status !== 'cancelled' && v.status !== 'postponed' && (!year || visitStart(v)?.startsWith(year)))
+    const per = arrivalsByMonth(chartVisits)
     const busiest = months.map((m) => ({ m, n: per.get(m)?.all.size ?? 0 })).sort((a, b) => b.n - a.n)[0]
-    const activeMonths = months.filter((m) => (per.get(m)?.all.size ?? 0) > 0).length
+    const active = months.filter((m) => (per.get(m)?.all.size ?? 0) > 0)
+    const monthlyTotal = active.reduce((sum, m) => sum + (per.get(m)?.all.size ?? 0), 0)
     const statusPatients = (st: string) => new Set(vs.filter((v) => v.status === st).map((v) => v.patient_id)).size
     // pies: all years → every patient in the database; a year → patients with a visit in that year
     const scope = year
@@ -176,7 +179,7 @@ export default function DashboardPage() {
       scopeSize: scope.length,
       visits: vs.length,
       busiest,
-      avg: activeMonths ? Math.round((patients.size / activeMonths) * 10) / 10 : 0,
+      avg: active.length ? Math.round((monthlyTotal / active.length) * 10) / 10 : 0,
       done: statusPatients('done'), confirmed: statusPatients('confirmed'), planned: statusPatients('planned'),
       countries: countBy((p) => p.country_id),
       sources: countBy((p) => p.source_id),
@@ -315,8 +318,8 @@ export default function DashboardPage() {
               <Stat label={`${t.uniquePatients} · ${scopeLabel}`} value={year ? sel.patients : data.patientCount} strong />
               {year && <Stat label={t.newPatientsCol} value={sel.newPatients} />}
               <Stat label={t.visits} value={sel.visits} />
-              {!month && <Stat label={t.avgPerMonth} value={sel.avg} />}
-              {!month && <Stat label={t.busiestMonth} value={sel.busiest?.n ? `${monthLabel(sel.busiest.m, lang)} · ${sel.busiest.n}` : '—'} />}
+              <Stat label={`${t.avgPerMonth} · ${year || t.allTime}`} value={sel.avg} />
+              <Stat label={`${t.busiestMonth} · ${year || t.allTime}`} value={sel.busiest?.n ? `${monthLabel(sel.busiest.m, lang)} · ${sel.busiest.n}` : '—'} />
             </dl>
           </div>
         )}
