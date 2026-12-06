@@ -62,10 +62,14 @@ export function LookupSelect({ items, value, onChange, lang, placeholder = '—'
   )
 }
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+/** White header bar: title (+ optional controls right next to it on the left) and actions on the right. */
+export function PageHeader({ title, left, children }: { title: string; left?: ReactNode; children?: ReactNode }) {
   return (
     <div className="card mb-3 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <h1 className="whitespace-nowrap text-lg font-bold">{title}</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="whitespace-nowrap text-lg font-bold">{title}</h1>
+        {left}
+      </div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
     </div>
   )

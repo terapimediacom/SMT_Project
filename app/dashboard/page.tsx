@@ -191,10 +191,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader title={t.dashboard}>
-        <span className="text-xs" style={{ color: 'var(--muted)' }}>
-          {fx.tcmbDate ? `${t.tcmbRates} · ${fmtDate(fx.tcmbDate)}` : ''}
-        </span>
+      <PageHeader title={t.dashboard} left={<>
         <select className="input !w-28" value={year} onChange={(e) => { setYear(e.target.value); if (!e.target.value) setMonth('') }}>
           <option value="">{t.allTime}</option>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -205,6 +202,10 @@ export default function DashboardPage() {
             <option key={m} value={m}>{monthLabel(`2000-${m}`, lang).split(' ')[0]}</option>
           ))}
         </select>
+      </>}>
+        <span className="text-xs" style={{ color: 'var(--muted)' }}>
+          {fx.tcmbDate ? `${t.tcmbRates} · ${fmtDate(fx.tcmbDate)}` : ''}
+        </span>
         <CurrencyPicker fx={fx} />
       </PageHeader>
 
