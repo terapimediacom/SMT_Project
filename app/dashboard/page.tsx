@@ -21,12 +21,13 @@ async function fetchDashboard() {
   const sb = supabase()
   const [fin, patients, expenses] = await Promise.all([
     fetchFinance(),
-    sb.from('patients').select('id', { count: 'exact', head: true }),
+    sb.from('patients').select('id, country_id, source_id'),
     sb.from('expenses').select('currency_id, paid_total, expense_date'),
   ])
   return {
     ...fin,
-    patientCount: patients.count ?? 0,
+    patients: (patients.data ?? []) as { id: number; country_id: number | null; source_id: number | null }[],
+    patientCount: patients.data?.length ?? 0,
     expenses: (expenses.data ?? []) as { currency_id: number | null; paid_total: number; expense_date: string }[],
   }
 }
@@ -42,7 +43,7 @@ export default function DashboardPage() {
   const fx = useFx()
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchDashboard>> | null>(null)
   const [period, setPeriod] = useState<Period>('year')
-  const [chartYear, setChartYear] = useState(today().slice(0, 4))
+  const [chartYear, setChartYear] = useState('') // '' = all years
 
   useEffect(() => {
     let alive = true
@@ -135,12 +136,12 @@ export default function DashboardPage() {
     .filter((v) => (v.status === 'planned' || v.status === 'confirmed') && (visitStart(v) ?? '') >= now && (visitStart(v) ?? '') <= addDays(now, 14))
     .sort((a, b) => visitStart(a)!.localeCompare(visitStart(b)!))
 
-  // last 5 months, this month, next 6 months
-  // ---------- the chosen year: months, summary, countries ----------
-  const months = monthRange(`${chartYear}-01`, 12)
+  // ---------- the chosen year (or all years): months, summary, pies ----------
+  // a year → its 12 months; all years → last 12 months + next 6
+  const months = chartYear ? monthRange(`${chartYear}-01`, 12) : monthRange(monthsAgo(thisMonth, 11), 18)
   const chartYears = [...new Set((data?.visits ?? []).map((v) => visitStart(v)?.slice(0, 4)).filter(Boolean) as string[])].sort()
   const year = (() => {
-    const vs = (data?.visits ?? []).filter((v) => v.status !== 'cancelled' && v.status !== 'postponed' && visitStart(v)?.startsWith(chartYear))
+    const vs = (data?.visits ?? []).filter((v) => v.status !== 'cancelled' && v.status !== 'postponed' && (!chartYear || visitStart(v)?.startsWith(chartYear)))
     const firstEver = new Map<number, string>()
     for (const v of data?.visits ?? []) {
       if (v.status === 'cancelled' || v.status === 'postponed') continue
@@ -152,20 +153,31 @@ export default function DashboardPage() {
     const busiest = months.map((m) => ({ m, n: per.get(m)?.all.size ?? 0 })).sort((a, b) => b.n - a.n)[0]
     const activeMonths = months.filter((m) => (per.get(m)?.all.size ?? 0) > 0).length
     const statusPatients = (st: string) => new Set(vs.filter((v) => v.status === st).map((v) => v.patient_id)).size
-    const countries = new Map<string, Set<number>>()
-    for (const v of vs) {
-      const c = showName(byId(v.patient?.country_id), lang) || '—'
-      if (!countries.has(c)) countries.set(c, new Set())
-      countries.get(c)!.add(v.patient_id)
+    // pies: all years → every patient in the database; a year → patients with a visit in that year
+    const scope = chartYear
+      ? [...new Map(vs.filter((v) => v.patient).map((v) => [v.patient_id, v.patient!])).values()]
+      : data?.patients ?? []
+    const countBy = (key: (p: (typeof scope)[number]) => number | null | undefined) => {
+      const m = new Map<string, number>()
+      for (const p of scope) { const k = showName(byId(key(p)), lang) || t.unknown; m.set(k, (m.get(k) ?? 0) + 1) }
+      return [...m.entries()].map(([label, value]) => ({ label, value }))
+    }
+    const treatments = new Map<string, number>()
+    for (const v of vs) for (const r of v.visit_treatments) {
+      const k = showName(byId(r.treatment_id), lang) || t.unknown
+      treatments.set(k, (treatments.get(k) ?? 0) + 1)
     }
     return {
       patients: patients.size,
-      newPatients: [...patients].filter((id) => firstEver.get(id)?.startsWith(chartYear)).length,
+      newPatients: chartYear ? [...patients].filter((id) => firstEver.get(id)?.startsWith(chartYear)).length : firstEver.size,
+      scopeSize: scope.length,
       visits: vs.length,
       busiest,
       avg: activeMonths ? Math.round((patients.size / activeMonths) * 10) / 10 : 0,
       done: statusPatients('done'), confirmed: statusPatients('confirmed'), planned: statusPatients('planned'),
-      countries: [...countries.entries()].map(([label, set]) => ({ label, value: set.size })),
+      countries: countBy((p) => p.country_id),
+      sources: countBy((p) => p.source_id),
+      treatments: [...treatments.entries()].map(([label, value]) => ({ label, value })),
     }
   })()
 
@@ -288,10 +300,10 @@ export default function DashboardPage() {
           <h2 className="text-sm font-semibold">{t.patientsPerMonth}</h2>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1 rounded-lg bg-white p-1" style={{ border: '1px solid var(--border)' }}>
-              {chartYears.map((y) => (
-                <button key={y} onClick={() => setChartYear(y)} className="rounded-md px-2.5 py-1 text-xs font-semibold tabular-nums"
+              {['', ...chartYears].map((y) => (
+                <button key={y || 'all'} onClick={() => setChartYear(y)} className="rounded-md px-2.5 py-1 text-xs font-semibold tabular-nums"
                   style={{ background: chartYear === y ? 'var(--brand)' : 'transparent', color: chartYear === y ? '#fff' : '#6B7280' }}>
-                  {y}
+                  {y || t.allTime}
                 </button>
               ))}
             </div>
@@ -302,8 +314,8 @@ export default function DashboardPage() {
           <div className="grid lg:grid-cols-[minmax(0,1fr)_15rem]">
             <div className="p-4"><MonthlyArrivals visits={data.visits} months={months} current={thisMonth} /></div>
             <dl className="grid grid-cols-2 content-start gap-x-4 gap-y-3 p-4 text-sm lg:grid-cols-1" style={{ background: '#FAFAFC', borderLeft: '1px solid var(--border)' }}>
-              <Stat label={`${t.uniquePatients} · ${chartYear}`} value={year.patients} strong />
-              <Stat label={t.newPatientsCol} value={year.newPatients} />
+              <Stat label={`${t.uniquePatients} · ${chartYear || t.allTime}`} value={chartYear ? year.patients : data.patientCount} strong />
+              {chartYear && <Stat label={t.newPatientsCol} value={year.newPatients} />}
               <Stat label={t.visits} value={year.visits} />
               <Stat label={t.avgPerMonth} value={year.avg} />
               <Stat label={t.busiestMonth} value={year.busiest?.n ? `${monthLabel(year.busiest.m, lang)} · ${year.busiest.n}` : '—'} />
@@ -324,17 +336,27 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* ---------------- countries + next 14 days ---------------- */}
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[2fr_3fr]">
-        <section className="card overflow-hidden">
-          <div className="px-4 py-3 text-sm font-semibold" style={{ background: TINT.partners, borderBottom: '1px solid var(--border)' }}>
-            {t.patientsByCountry} · {chartYear}
-          </div>
-          <div className="p-4">
-            {data ? <DonutChart data={year.countries} otherLabel={t.other} centerLabel={t.patients.toLowerCase()} /> : <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p>}
-          </div>
-        </section>
+      {/* ---------------- three pies: country · source · treatment ---------------- */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        {([
+          { title: t.patientsByCountry, tint: TINT.partners, data: year.countries, center: t.patients.toLowerCase() },
+          { title: t.patientsBySource, tint: TINT.reports, data: year.sources, center: t.patients.toLowerCase() },
+          { title: t.treatmentsDone, tint: TINT.commissions, data: year.treatments, center: t.treatments.toLowerCase() },
+        ]).map((p) => (
+          <section key={p.title} className="card overflow-hidden">
+            <div className="px-4 py-3" style={{ background: p.tint, borderBottom: '1px solid var(--border)' }}>
+              <div className="text-sm font-semibold">{p.title}</div>
+              <div className="text-xs" style={{ color: '#6B7280' }}>{chartYear ? `${chartYear} · ${year.scopeSize} / ${data?.patientCount ?? ''} ${t.patients.toLowerCase()}` : `${t.allTime} · ${data?.patientCount ?? ''} ${t.patients.toLowerCase()}`}</div>
+            </div>
+            <div className="p-4">
+              {data ? <DonutChart data={p.data} otherLabel={t.other} centerLabel={p.center} max={5} /> : <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p>}
+            </div>
+          </section>
+        ))}
+      </div>
 
+      {/* ---------------- next 14 days ---------------- */}
+      <div>
         <section className="card overflow-hidden">
           <div className="px-4 py-3 text-sm font-semibold" style={{ background: TINT.calendar, borderBottom: '1px solid var(--border)' }}>{t.upcomingVisits}</div>
           {data && upcoming.length === 0 && <p className="px-4 py-6 text-center text-sm" style={{ color: 'var(--muted)' }}>{t.noData}</p>}
@@ -356,6 +378,12 @@ export default function DashboardPage() {
       </div>
     </div>
   )
+}
+
+function monthsAgo(ym: string, n: number) {
+  const [y, m] = ym.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 - n, 1))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
 function Stat({ label, value, strong }: { label: string; value: number | string; strong?: boolean }) {
