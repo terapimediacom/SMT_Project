@@ -47,7 +47,7 @@ export function monthLabel(ym: string, lang: string) {
 }
 
 /** Column chart: one column per month, stacked done / confirmed / planned; the number on top is unique patients. */
-export function MonthlyArrivals({ visits, months, current }: { visits: FinVisit[]; months: string[]; current: string }) {
+export function MonthlyArrivals({ visits, months, current, counts }: { visits: FinVisit[]; months: string[]; current: string; counts?: Partial<Record<VisitStatus, number>> }) {
   const { t, lang } = useLang()
   const data = useMemo(() => arrivalsByMonth(visits), [visits])
   const max = Math.max(1, ...months.map((m) => data.get(m)?.all.size ?? 0))
@@ -57,7 +57,7 @@ export function MonthlyArrivals({ visits, months, current }: { visits: FinVisit[
       <div className="mb-3 flex flex-wrap gap-3 text-xs" style={{ color: '#4B5563' }}>
         {[...ORDER].reverse().map((s) => (
           <span key={s} className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: STATUS_COLORS[s].solid }} />{t.statusLabels[s]}
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: STATUS_COLORS[s].solid }} />{t.statusLabels[s]}{counts?.[s] != null && <span className="font-semibold tabular-nums" style={{ color: '#374151' }}>({counts[s]})</span>}
           </span>
         ))}
       </div>

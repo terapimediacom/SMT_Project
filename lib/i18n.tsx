@@ -216,6 +216,7 @@ const en = {
   patientsBySource: "Patients by source",
   treatmentsDone: "Treatments",
   unknown: "Not set",
+  wholeYear: "Whole year",
   dashboardSoon: 'Visits, commission and currency summaries arrive in Phase 2–3.',
   lookupTypes: {
     country: 'Countries', city: 'Cities', treatment_category: 'Treatment Categories', treatment: 'Treatments',
@@ -435,6 +436,7 @@ const tr: Labels = {
   patientsBySource: "Kaynaklara göre hasta",
   treatmentsDone: "Tedaviler",
   unknown: "Belirtilmemiş",
+  wholeYear: "Tüm yıl",
   dashboardSoon: 'Vizit, komisyon ve para birimi özetleri Faz 2–3 ile gelecek.',
   lookupTypes: {
     country: 'Ülkeler', city: 'Şehirler', treatment_category: 'Tedavi Kategorileri', treatment: 'Tedaviler',

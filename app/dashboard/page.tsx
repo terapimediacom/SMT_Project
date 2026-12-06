@@ -13,9 +13,8 @@ import { supabase } from '@/lib/supabase/client'
 import { type Balance, buildBalances, fetchFinance, today } from '@/lib/finance'
 import { CurrencyPicker, fmtMoney, useFx } from '@/lib/fx'
 import { TINT } from '@/lib/theme'
-import { STATUS_COLORS, visitStart } from '@/lib/visits'
+import { visitStart } from '@/lib/visits'
 
-type Period = 'month' | 'year' | 'all'
 
 async function fetchDashboard() {
   const sb = supabase()
@@ -42,8 +41,8 @@ export default function DashboardPage() {
   const { partners, byId } = useLookups()
   const fx = useFx()
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchDashboard>> | null>(null)
-  const [period, setPeriod] = useState<Period>('year')
-  const [chartYear, setChartYear] = useState('') // '' = all years
+  const [year, setYear] = useState('')   // '' = all years
+  const [month, setMonth] = useState('') // '' = whole year, else '01'..'12'
 
   useEffect(() => {
     let alive = true
@@ -53,9 +52,10 @@ export default function DashboardPage() {
 
   const now = today()
   const thisMonth = now.slice(0, 7)
-  const thisYear = now.slice(0, 4)
-  const inPeriod = (date: string | null | undefined) =>
-    !!date && (period === 'all' || (period === 'year' ? date.startsWith(thisYear) : date.startsWith(thisMonth)))
+  // the page-wide filter: all time, a year, or one month of a year
+  const scopePrefix = year ? (month ? `${year}-${month}` : year) : ''
+  const inScope = (date: string | null | undefined) => !!date && (!scopePrefix || date.startsWith(scopePrefix))
+  const scopeLabel = !year ? t.allTime : month ? monthLabel(`${year}-${month}`, lang) : year
   const sym = (fx.target?.extra?.symbol as string) ?? ''
   const money = (n: number | null | undefined) => fmtMoney(n, sym)
   const curSym = (id: number) => (byId(id)?.extra?.symbol as string) ?? ''
@@ -71,10 +71,12 @@ export default function DashboardPage() {
       const s = visitStart(v)
       if (s && (!firstStart.has(v.patient_id) || s < firstStart.get(v.patient_id)!)) firstStart.set(v.patient_id, s)
     }
-    const monthPatients = new Set(visits.filter((v) => visitStart(v)?.startsWith(thisMonth)).map((v) => v.patient_id))
-    const newThisMonth = [...firstStart.entries()].filter(([, s]) => s.startsWith(thisMonth)).length
+    // "patients in period": the chosen year / month, or this month when the filter is "all time"
+    const periodPrefix = scopePrefix || thisMonth
+    const monthPatients = new Set(visits.filter((v) => visitStart(v)?.startsWith(periodPrefix)).map((v) => v.patient_id))
+    const newThisMonth = [...firstStart.entries()].filter(([, s]) => s.startsWith(periodPrefix)).length
     const soon = visits.filter((v) => (v.status === 'planned' || v.status === 'confirmed') && (visitStart(v) ?? '') >= now && (visitStart(v) ?? '') <= addDays(now, 30))
-    const treatedYear = new Set(visits.filter((v) => v.status === 'done' && (v.completed_date ?? visitStart(v) ?? '').startsWith(thisYear)).map((v) => v.patient_id))
+    const treatedYear = new Set(visits.filter((v) => v.status === 'done' && (!scopePrefix || (v.completed_date ?? visitStart(v) ?? '').startsWith(scopePrefix))).map((v) => v.patient_id))
     return {
       monthPatients: monthPatients.size,
       newThisMonth,
@@ -97,9 +99,9 @@ export default function DashboardPage() {
     const openRows = balances.filter((b) => b.remaining > 0.004)
     const receivable = both(openRows, (b) => b.currencyId, (b) => b.remaining)
     const expected = both(balances, (b) => b.currencyId, (b) => b.expected)
-    const earned = both(balances.filter((b) => b.status === 'done' && inPeriod(b.month ? b.month + '-01' : null)), (b) => b.currencyId, (b) => b.earned)
-    const collected = both(data.payments.filter((p) => inPeriod(p.paid_at)), (p) => p.currency_id, (p) => Number(p.amount))
-    const expenses = both(data.expenses.filter((e) => inPeriod(e.expense_date)), (e) => e.currency_id, (e) => Number(e.paid_total))
+    const earned = both(balances.filter((b) => b.status === 'done' && inScope(b.month ? b.month + '-01' : null)), (b) => b.currencyId, (b) => b.earned)
+    const collected = both(data.payments.filter((p) => inScope(p.paid_at)), (p) => p.currency_id, (p) => Number(p.amount))
+    const expenses = both(data.expenses.filter((e) => inScope(e.expense_date)), (e) => e.currency_id, (e) => Number(e.paid_total))
     const netNative = new Map(collected.native)
     for (const [c, v] of expenses.native) netNative.set(c, (netNative.get(c) ?? 0) - v)
     const open = openRows
@@ -138,10 +140,11 @@ export default function DashboardPage() {
 
   // ---------- the chosen year (or all years): months, summary, pies ----------
   // a year → its 12 months; all years → last 12 months + next 6
-  const months = chartYear ? monthRange(`${chartYear}-01`, 12) : monthRange(monthsAgo(thisMonth, 11), 18)
-  const chartYears = [...new Set((data?.visits ?? []).map((v) => visitStart(v)?.slice(0, 4)).filter(Boolean) as string[])].sort()
-  const year = (() => {
-    const vs = (data?.visits ?? []).filter((v) => v.status !== 'cancelled' && v.status !== 'postponed' && (!chartYear || visitStart(v)?.startsWith(chartYear)))
+  const months = year ? monthRange(`${year}-01`, 12) : monthRange(monthsAgo(thisMonth, 11), 18)
+  const highlight = year && month ? `${year}-${month}` : thisMonth
+  const years = [...new Set((data?.visits ?? []).map((v) => visitStart(v)?.slice(0, 4)).filter(Boolean) as string[])].sort()
+  const sel = (() => {
+    const vs = (data?.visits ?? []).filter((v) => v.status !== 'cancelled' && v.status !== 'postponed' && (!year || inScope(visitStart(v))))
     const firstEver = new Map<number, string>()
     for (const v of data?.visits ?? []) {
       if (v.status === 'cancelled' || v.status === 'postponed') continue
@@ -154,7 +157,7 @@ export default function DashboardPage() {
     const activeMonths = months.filter((m) => (per.get(m)?.all.size ?? 0) > 0).length
     const statusPatients = (st: string) => new Set(vs.filter((v) => v.status === st).map((v) => v.patient_id)).size
     // pies: all years → every patient in the database; a year → patients with a visit in that year
-    const scope = chartYear
+    const scope = year
       ? [...new Map(vs.filter((v) => v.patient).map((v) => [v.patient_id, v.patient!])).values()]
       : data?.patients ?? []
     const countBy = (key: (p: (typeof scope)[number]) => number | null | undefined) => {
@@ -169,7 +172,7 @@ export default function DashboardPage() {
     }
     return {
       patients: patients.size,
-      newPatients: chartYear ? [...patients].filter((id) => firstEver.get(id)?.startsWith(chartYear)).length : firstEver.size,
+      newPatients: year ? [...patients].filter((id) => firstEver.get(id)?.startsWith(scopePrefix)).length : firstEver.size,
       scopeSize: scope.length,
       visits: vs.length,
       busiest,
@@ -181,7 +184,6 @@ export default function DashboardPage() {
     }
   })()
 
-  const periodLabel: Record<Period, string> = { month: t.thisMonth, year: t.thisYear, all: t.allTime }
   const loading = !data || !fx.ready
 
   return (
@@ -190,31 +192,34 @@ export default function DashboardPage() {
         <span className="text-xs" style={{ color: 'var(--muted)' }}>
           {fx.tcmbDate ? `${t.tcmbRates} · ${fmtDate(fx.tcmbDate)}` : ''}
         </span>
+        <select className="input !w-28" value={year} onChange={(e) => { setYear(e.target.value); if (!e.target.value) setMonth('') }}>
+          <option value="">{t.allTime}</option>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+        <select className="input !w-32" value={month} disabled={!year} onChange={(e) => setMonth(e.target.value)}>
+          <option value="">{t.wholeYear}</option>
+          {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map((m) => (
+            <option key={m} value={m}>{monthLabel(`2000-${m}`, lang).split(' ')[0]}</option>
+          ))}
+        </select>
         <CurrencyPicker fx={fx} />
       </PageHeader>
 
       {/* ---------------- patients ---------------- */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi icon={<Users size={18} />} tint={TINT.patients} label={t.totalPatients} value={data?.patientCount} href="/dashboard/patients" />
-        <Kpi icon={<UserPlus size={18} />} tint={TINT.dashboard} label={t.patientsThisMonth} value={data ? people.monthPatients : undefined}
-          sub={data ? `${monthLabel(thisMonth, lang)} · ${people.newThisMonth} ${t.newPatientsShort}` : undefined} href="/dashboard/calendar" />
+        <Kpi icon={<UserPlus size={18} />} tint={TINT.dashboard} label={year ? `${t.patients} · ${scopeLabel}` : t.patientsThisMonth} value={data ? people.monthPatients : undefined}
+          sub={data ? `${year ? '' : monthLabel(thisMonth, lang) + ' · '}${people.newThisMonth} ${t.newPatientsShort}` : undefined} href="/dashboard/calendar" />
         <Kpi icon={<CalendarClock size={18} />} tint={TINT.calendar} label={t.arrivingNext30} value={data ? people.soonPatients : undefined}
           sub={data ? `${people.soonConfirmed} ${t.statusLabels.confirmed.toLowerCase()} · ${people.soonPatients - people.soonConfirmed} ${t.statusLabels.planned.toLowerCase()}` : undefined} href="/dashboard/calendar" />
-        <Kpi icon={<HandCoins size={18} />} tint={TINT.commissions} label={`${t.treatedPatients} · ${thisYear}`} value={data ? people.treatedYear : undefined} href="/dashboard/reports" />
+        <Kpi icon={<HandCoins size={18} />} tint={TINT.commissions} label={`${t.treatedPatients} · ${scopeLabel}`} value={data ? people.treatedYear : undefined} href="/dashboard/reports" />
       </div>
 
       {/* ---------------- money ---------------- */}
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" style={{ background: 'var(--page-tint)', borderBottom: '1px solid var(--border)' }}>
           <h2 className="text-sm font-semibold">{t.commission} · {fx.target?.code}</h2>
-          <div className="flex items-center gap-1 rounded-lg bg-white p-1" style={{ border: '1px solid var(--border)' }}>
-            {(['month', 'year', 'all'] as Period[]).map((p) => (
-              <button key={p} onClick={() => setPeriod(p)} className="rounded-md px-2.5 py-1 text-xs font-semibold"
-                style={{ background: period === p ? 'var(--brand)' : 'transparent', color: period === p ? '#fff' : '#6B7280' }}>
-                {periodLabel[p]}
-              </button>
-            ))}
-          </div>
+          <span className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--brand)' }}>{scopeLabel}</span>
         </div>
         {loading || !fin ? <p className="p-6 text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p> : (
           <div className="grid gap-0 lg:grid-cols-[minmax(0,1.1fr)_2fr]">
@@ -236,11 +241,11 @@ export default function DashboardPage() {
               <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: '#C2410C' }}>{t.commissions} <ArrowRight size={13} /></span>
             </Link>
             <div className="grid grid-cols-2 sm:grid-cols-3">
-              <Money label={`${t.earned} · ${periodLabel[period]}`} value={money(fin.earned.total)} native={nat(fin.earned.native)} />
-              <Money label={`${t.collected} · ${periodLabel[period]}`} value={money(fin.collected.total)} native={nat(fin.collected.native)} color="#15803D" />
+              <Money label={`${t.earned} · ${scopeLabel}`} value={money(fin.earned.total)} native={nat(fin.earned.native)} />
+              <Money label={`${t.collected} · ${scopeLabel}`} value={money(fin.collected.total)} native={nat(fin.collected.native)} color="#15803D" />
               <Money label={t.expectedPipeline} value={money(fin.expected.total)} native={nat(fin.expected.native)} color="#6B7280" hint={t.expectedHint} />
-              <Money label={`${t.expensesPaid} · ${periodLabel[period]}`} value={money(fin.expenses.total)} native={nat(fin.expenses.native)} color="#B91C1C" />
-              <Money label={`${t.netShort} · ${periodLabel[period]}`} value={money(fin.net.total)} native={nat(fin.net.native)} color="var(--brand)" strong />
+              <Money label={`${t.expensesPaid} · ${scopeLabel}`} value={money(fin.expenses.total)} native={nat(fin.expenses.native)} color="#B91C1C" />
+              <Money label={`${t.netShort} · ${scopeLabel}`} value={money(fin.net.total)} native={nat(fin.net.native)} color="var(--brand)" strong />
             </div>
           </div>
         )}
@@ -299,38 +304,19 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" style={{ background: TINT.dashboard, borderBottom: '1px solid var(--border)' }}>
           <h2 className="text-sm font-semibold">{t.patientsPerMonth}</h2>
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1 rounded-lg bg-white p-1" style={{ border: '1px solid var(--border)' }}>
-              {['', ...chartYears].map((y) => (
-                <button key={y || 'all'} onClick={() => setChartYear(y)} className="rounded-md px-2.5 py-1 text-xs font-semibold tabular-nums"
-                  style={{ background: chartYear === y ? 'var(--brand)' : 'transparent', color: chartYear === y ? '#fff' : '#6B7280' }}>
-                  {y || t.allTime}
-                </button>
-              ))}
-            </div>
+            <span className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--brand)' }}>{year || t.allTime}</span>
             <Link href="/dashboard/reports" className="text-xs font-semibold" style={{ color: 'var(--brand)' }}>{t.reports} →</Link>
           </div>
         </div>
         {!data ? <p className="p-6 text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p> : (
           <div className="grid lg:grid-cols-[minmax(0,1fr)_15rem]">
-            <div className="p-4"><MonthlyArrivals visits={data.visits} months={months} current={thisMonth} /></div>
+            <div className="p-4"><MonthlyArrivals visits={data.visits} months={months} current={highlight} counts={{ done: sel.done, confirmed: sel.confirmed, planned: sel.planned }} /></div>
             <dl className="grid grid-cols-2 content-start gap-x-4 gap-y-3 p-4 text-sm lg:grid-cols-1" style={{ background: '#FAFAFC', borderLeft: '1px solid var(--border)' }}>
-              <Stat label={`${t.uniquePatients} · ${chartYear || t.allTime}`} value={chartYear ? year.patients : data.patientCount} strong />
-              {chartYear && <Stat label={t.newPatientsCol} value={year.newPatients} />}
-              <Stat label={t.visits} value={year.visits} />
-              <Stat label={t.avgPerMonth} value={year.avg} />
-              <Stat label={t.busiestMonth} value={year.busiest?.n ? `${monthLabel(year.busiest.m, lang)} · ${year.busiest.n}` : '—'} />
-              <div className="col-span-2 lg:col-span-1">
-                <dt className="text-xs" style={{ color: '#6B7280' }}>{t.patients} · {t.status.toLowerCase()}</dt>
-                <dd className="mt-1 space-y-0.5 text-xs">
-                  {(['done', 'confirmed', 'planned'] as const).map((st) => (
-                    <div key={st} className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLORS[st].solid }} />
-                      <span className="flex-1">{t.statusLabels[st]}</span>
-                      <span className="font-semibold tabular-nums">{year[st]}</span>
-                    </div>
-                  ))}
-                </dd>
-              </div>
+              <Stat label={`${t.uniquePatients} · ${scopeLabel}`} value={year ? sel.patients : data.patientCount} strong />
+              {year && <Stat label={t.newPatientsCol} value={sel.newPatients} />}
+              <Stat label={t.visits} value={sel.visits} />
+              {!month && <Stat label={t.avgPerMonth} value={sel.avg} />}
+              {!month && <Stat label={t.busiestMonth} value={sel.busiest?.n ? `${monthLabel(sel.busiest.m, lang)} · ${sel.busiest.n}` : '—'} />}
             </dl>
           </div>
         )}
@@ -339,14 +325,14 @@ export default function DashboardPage() {
       {/* ---------------- three pies: country · source · treatment ---------------- */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {([
-          { title: t.patientsByCountry, tint: TINT.partners, data: year.countries, center: t.patients.toLowerCase() },
-          { title: t.patientsBySource, tint: TINT.reports, data: year.sources, center: t.patients.toLowerCase() },
-          { title: t.treatmentsDone, tint: TINT.commissions, data: year.treatments, center: t.treatments.toLowerCase() },
+          { title: t.patientsByCountry, tint: TINT.partners, data: sel.countries, center: t.patients.toLowerCase() },
+          { title: t.patientsBySource, tint: TINT.reports, data: sel.sources, center: t.patients.toLowerCase() },
+          { title: t.treatmentsDone, tint: TINT.commissions, data: sel.treatments, center: t.treatments.toLowerCase() },
         ]).map((p) => (
           <section key={p.title} className="card overflow-hidden">
             <div className="px-4 py-3" style={{ background: p.tint, borderBottom: '1px solid var(--border)' }}>
               <div className="text-sm font-semibold">{p.title}</div>
-              <div className="text-xs" style={{ color: '#6B7280' }}>{chartYear ? `${chartYear} · ${year.scopeSize} / ${data?.patientCount ?? ''} ${t.patients.toLowerCase()}` : `${t.allTime} · ${data?.patientCount ?? ''} ${t.patients.toLowerCase()}`}</div>
+              <div className="text-xs" style={{ color: '#6B7280' }}>{year ? `${scopeLabel} · ${sel.scopeSize} / ${data?.patientCount ?? ''} ${t.patients.toLowerCase()}` : `${t.allTime} · ${data?.patientCount ?? ''} ${t.patients.toLowerCase()}`}</div>
             </div>
             <div className="p-4">
               {data ? <DonutChart data={p.data} otherLabel={t.other} centerLabel={p.center} max={5} /> : <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p>}
