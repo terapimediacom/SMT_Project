@@ -170,13 +170,14 @@ export default function PatientsPage() {
   return (
     <div>
       <PageHeader title={`${t.patients}${loading ? '' : ` (${data.length})`}`}>
+         <input className="input !w-100" placeholder={t.search} value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="w-40"><LookupSelect items={list('country')} value={country} onChange={setCountry} lang={lang} placeholder={`${t.country}: ${t.all}`} /></div>
         <div className="w-40"><LookupSelect items={list('source')} value={source} onChange={setSource} lang={lang} placeholder={`${t.source}: ${t.all}`} /></div>
         <select className="input !w-48" value={clinic ?? ''} onChange={(e) => setClinic(e.target.value ? Number(e.target.value) : null)}>
           <option value="">{t.clinic}: {t.all}</option>
           {clinics.map((c) => <option key={c.id} value={c.id}>{c.company}</option>)}
         </select>
-        <input className="input !w-56" placeholder={t.search} value={search} onChange={(e) => setSearch(e.target.value)} />
+       
         <button className="btn btn-primary" onClick={() => setEditing('new')}><Plus size={16} /> {t.newPatient}</button>
       </PageHeader>
 
