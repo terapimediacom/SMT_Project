@@ -1,4 +1,4 @@
-# Safe Medical Travel — Hasta Takip & Komisyon Paneli (Taslak v0.5)
+# Safe Medical Travel — Hasta Takip & Komisyon Paneli (Taslak v0.6)
 
 **Adres:** `smt.terapimedia.com` ✅
 **Stack:** Next.js App Router + Supabase + TanStack Table v8 + Tailwind + Lucide + TypeScript (Bondlio ile aynı)
