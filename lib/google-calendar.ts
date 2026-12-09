@@ -106,5 +106,5 @@ export async function deleteEvent(eventId: string): Promise<void> {
   if (!res.ok && res.status !== 404 && res.status !== 410) throw new Error(`Google delete failed: ${res.status} ${await res.text()}`)
 }
 
-/** Google Calendar event colours: 6 = Tangerine (orange), 3 = Grape (purple), 8 = Graphite (grey). */
-export const GCAL_COLOR = { planned: '6', confirmed: '3', done: '8' } as const
+/** Google Calendar event colours (colorId 1–11): 4 = Flamingo (planned), 1 = Lavender (confirmed), 8 = Graphite (done). */
+export const GCAL_COLOR = { planned: '4', confirmed: '1', done: '8' } as const
