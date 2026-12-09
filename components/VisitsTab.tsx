@@ -9,7 +9,7 @@ import { showName, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
 import { deleteGcalEvent, syncVisit } from '@/lib/gcal-client'
 import type { Patient, Visit, VisitTreatment } from '@/lib/types'
-import { money, sumByCurrency, visitStart } from '@/lib/visits'
+import { money, visitStart } from '@/lib/visits'
 
 async function fetchVisits(patientId: number) {
   const { data } = await supabase()
@@ -64,15 +64,6 @@ export function VisitsTab({ patient, onChanged }: { patient: Patient; onChanged?
   }
 
   if (!visits) return <p className="text-sm" style={{ color: 'var(--muted)' }}>{t.loading}</p>
-
-  const totals = {
-    offer: sumByCurrency(allRows, (r) => r.currency_id, (r) => r.offer_price),
-    real: sumByCurrency(allRows, (r) => r.currency_id, (r) => r.real_price),
-    expected: sumByCurrency(allRows, (r) => r.currency_id, (r) => r.commission_expected),
-    realCom: sumByCurrency(allRows, (r) => r.currency_id, (r) => r.commission_real),
-  }
-  const fmtTotals = (xs: { currencyId: number; total: number }[]) =>
-    xs.length ? xs.map((x) => money(x.total, byId(x.currencyId))).join(' · ') : '—'
 
   return (
     <div className="space-y-4">
@@ -163,18 +154,13 @@ export function VisitsTab({ patient, onChanged }: { patient: Patient; onChanged?
         )
       })}
 
-      {allRows.length > 0 && (
-        <div className="card grid grid-cols-2 gap-4 p-4 text-sm lg:grid-cols-4">
-          <div><div className="label">{t.offerPrice}</div>{fmtTotals(totals.offer)}</div>
-          <div><div className="label">{t.realPrice}</div>{fmtTotals(totals.real)}</div>
-          <div><div className="label">{t.commissionExpected}</div><span className="italic" style={{ color: '#6B7280' }}>{fmtTotals(totals.expected)}</span></div>
-          <div><div className="label">{t.commissionReal}</div><span className="font-semibold" style={{ color: 'var(--brand)' }}>{fmtTotals(totals.realCom)}</span></div>
-        </div>
-      )}
+      {/* totals live in the commission column on the right of the patient card */}
 
       {visitModal && (
         <VisitForm
           patientId={patient.id}
+          patient={patient}
+          defaultCurrencyId={lastCurrency}
           visit={visitModal === 'new' ? null : visitModal}
           defaults={{ stage_id: nextStage?.id ?? null, clinic_id: lastVisit?.clinic_id ?? patient.first_clinic_id }}
           onClose={() => setVisitModal(null)}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Plus, X } from 'lucide-react'
 import { Field, LookupSelect, Modal } from '@/components/ui'
 import { useLang } from '@/lib/i18n'
 import { showName, useLookups } from '@/lib/lookups'
@@ -11,17 +12,48 @@ import { STATUS_COLORS, defaultRate, deriveStatus, money } from '@/lib/visits'
 
 // ---------------------------------------------------------------- Visit
 
-/** Add / edit a visit. `defaults` pre-fills stage and clinic for a new visit. */
-export function VisitForm({ patientId, visit, defaults, onClose, onSaved }: {
+/** treatment · qty · currency · offer · real · % · remove */
+const GRID = 'minmax(0,3fr) 4rem 6.5rem minmax(0,1.4fr) minmax(0,1.4fr) 4.5rem 1.75rem'
+
+type Row = { treatmentId: number | null; qty: string; currencyId: number | null; offer: string; real: string; rate: string; rateTouched: boolean }
+
+/** Treatment picker grouped by category (Dental, Plastic Surgery …). */
+export function TreatmentSelect({ value, onChange, autoFocus }: { value: number | null; onChange: (id: number | null) => void; autoFocus?: boolean }) {
+  const { lang } = useLang()
+  const { list } = useLookups()
+  return (
+    <select className="input" autoFocus={autoFocus} value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+      <option value="">—</option>
+      {list('treatment_category').map((cat) => {
+        const items = list('treatment', cat.id)
+        if (!items.length) return null
+        return (
+          <optgroup key={cat.id} label={showName(cat, lang)}>
+            {items.map((i) => <option key={i.id} value={i.id}>{showName(i, lang)}</option>)}
+          </optgroup>
+        )
+      })}
+    </select>
+  )
+}
+
+/**
+ * Add / edit a visit. A NEW visit is entered in one go: stage, clinic, dates AND its treatments with prices
+ * (e.g. "Visit - 1 · All on 4 · £4,000"). Editing an existing visit changes only the visit; its treatments
+ * are edited on their own rows.
+ */
+export function VisitForm({ patientId, patient, visit, defaults, defaultCurrencyId, onClose, onSaved }: {
   patientId: number
+  patient?: Patient
   visit: Visit | null
   defaults?: { stage_id?: number | null; clinic_id?: number | null }
+  defaultCurrencyId?: number | null
   onClose: () => void
   onSaved: () => void
 }) {
   const { t, lang } = useLang()
-  const { list, clinics } = useLookups()
-  const [stageId, setStageId] = useState<number | null>(visit?.stage_id ?? defaults?.stage_id ?? null)
+  const { list, clinics, byId } = useLookups()
+  const [stageId, setStageIdState] = useState<number | null>(visit?.stage_id ?? defaults?.stage_id ?? null)
   const [clinicId, setClinicId] = useState<number | null>(visit?.clinic_id ?? defaults?.clinic_id ?? null)
   const [planned, setPlanned] = useState(visit?.planned_date ?? '')
   const [confirmed, setConfirmed] = useState(visit?.confirmed_date ?? '')
@@ -33,8 +65,31 @@ export function VisitForm({ patientId, visit, defaults, onClose, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  const gbp = list('currency').find((c) => c.code === 'GBP')?.id ?? null
+  const rateFor = (stage: number | null) => String(defaultRate(byId(stage), byId(patient?.source_id)))
+  const newRow = (stage = stageId): Row => ({ treatmentId: null, qty: '1', currencyId: defaultCurrencyId ?? gbp, offer: '', real: '', rate: rateFor(stage), rateTouched: false })
+  const [rows, setRows] = useState<Row[]>(() => (visit ? [] : [newRow()]))
+  const setRow = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+
+  // a new stage brings its default commission (Revision = 0%) to rows whose rate was not typed by hand
+  const setStageId = (id: number | null) => {
+    setStageIdState(id)
+    setRows((rs) => rs.map((r) => (r.rateTouched ? r : { ...r, rate: rateFor(id) })))
+  }
+
   const dates = { planned_date: planned || null, confirmed_date: confirmed || null, completed_date: completed || null }
   const status = deriveStatus(dates, manual || null)
+  const num = (s: string) => (s.trim() === '' ? null : Number(s))
+
+  // live commission preview, per currency: (real ?? offer) × rate
+  const preview = new Map<number, number>()
+  for (const r of rows) {
+    const base = num(r.real) ?? num(r.offer)
+    const rate = num(r.rate)
+    if (r.currencyId == null || base == null || rate == null) continue
+    preview.set(r.currencyId, (preview.get(r.currencyId) ?? 0) + (base * rate) / 100)
+  }
+  const commissionPreview = [...preview.entries()].map(([c, v]) => money(v, byId(c))).join(' · ')
 
   async function save() {
     setBusy(true); setError('')
@@ -42,8 +97,21 @@ export function VisitForm({ patientId, visit, defaults, onClose, onSaved }: {
     const res = visit
       ? await supabase().from('visits').update(payload).eq('id', visit.id).select('id').single()
       : await supabase().from('visits').insert(payload).select('id').single()
+    if (res.error) { setBusy(false); return setError(res.error.message) }
+    const items = rows.filter((r) => r.treatmentId)
+    if (!visit && items.length) {
+      const { error } = await supabase().from('visit_treatments').insert(items.map((r) => ({
+        visit_id: res.data.id,
+        treatment_id: r.treatmentId,
+        quantity: Number(r.qty) || 1,
+        currency_id: r.currencyId,
+        offer_price: num(r.offer),
+        real_price: num(r.real),
+        commission_rate: num(r.rate) ?? 0,
+      })))
+      if (error) { setBusy(false); return setError(error.message) }
+    }
     setBusy(false)
-    if (res.error) return setError(res.error.message)
     syncVisit(res.data.id)
     onSaved()
   }
@@ -70,7 +138,36 @@ export function VisitForm({ patientId, visit, defaults, onClose, onSaved }: {
         <Field label={`✅ ${t.completedDate}`}>
           <input className="input" type="date" value={completed} onChange={(e) => setCompleted(e.target.value)} />
         </Field>
+      </div>
 
+      {/* treatments of a new visit — entered together with the visit */}
+      {!visit && (
+        <div className="mt-4 rounded-xl p-3" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wide" style={{ color: '#6B7280' }}>{t.treatments}</div>
+          <div className="space-y-2">
+            {rows.map((r, i) => (
+              <div key={i} className="grid items-end gap-2" style={{ gridTemplateColumns: GRID }}>
+                <Field label={i === 0 ? t.treatment : ''}><TreatmentSelect value={r.treatmentId} onChange={(v) => setRow(i, { treatmentId: v })} autoFocus={i === 0} /></Field>
+                <Field label={i === 0 ? t.quantity : ''}><input className="input" type="number" min={1} value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} /></Field>
+                <Field label={i === 0 ? t.currency : ''}><LookupSelect items={list('currency')} value={r.currencyId} onChange={(v) => setRow(i, { currencyId: v })} lang={lang} /></Field>
+                <Field label={i === 0 ? t.offerPrice : ''}><input className="input" type="number" step="0.01" value={r.offer} onChange={(e) => setRow(i, { offer: e.target.value })} /></Field>
+                <Field label={i === 0 ? t.realPrice : ''}><input className="input" type="number" step="0.01" placeholder="—" value={r.real} onChange={(e) => setRow(i, { real: e.target.value })} /></Field>
+                <Field label={i === 0 ? t.commissionRate : ''}><input className="input" type="number" step="0.5" title={t.rateHint} value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value, rateTouched: true })} /></Field>
+                <div className="flex h-[38px] items-center justify-center">
+                  {rows.length > 1 && <button className="rounded p-1 hover:bg-white" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} title={t.delete}><X size={14} /></button>}
+                </div>
+              </div>
+            ))}
+          </div>
+          {commissionPreview && <div className="mt-2 text-right text-xs" style={{ color: '#6B7280' }}>{t.commission}: <span className="font-semibold" style={{ color: 'var(--brand)' }}>{commissionPreview}</span></div>}
+          <button className="mt-2 inline-flex items-center gap-1 text-sm font-medium" style={{ color: 'var(--brand)' }}
+            onClick={() => setRows((rs) => [...rs, { ...newRow(), currencyId: rs[rs.length - 1]?.currencyId ?? newRow().currencyId }])}>
+            <Plus size={14} /> {t.addTreatment}
+          </button>
+        </div>
+      )}
+
+      <div className="mt-4 grid grid-cols-3 gap-3">
         <Field label={t.status}>
           <select className="input" value={manual} onChange={(e) => setManual(e.target.value as VisitStatus | '')}>
             <option value="">{t.statusAuto}</option>
