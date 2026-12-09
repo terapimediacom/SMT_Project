@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui'
 import { ExchangeRates } from '@/components/ExchangeRates'
 import { GoogleCalendarAdmin } from '@/components/GoogleCalendarAdmin'
 import { useLang } from '@/lib/i18n'
+import { useMe } from '@/lib/me'
 import { showName, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
 import type { Lookup, LookupType } from '@/lib/types'
@@ -55,6 +56,17 @@ function toDraft(l: Lookup): Draft {
 }
 
 export default function AdminPage() {
+  const me = useMe()
+  if (me.ready && !me.isAdmin) return <AdminsOnly />
+  return <AdminInner />
+}
+
+function AdminsOnly() {
+  const { t } = useLang()
+  return <div className="card p-10 text-center text-sm" style={{ color: 'var(--muted)' }}>{t.adminsOnly}</div>
+}
+
+function AdminInner() {
   const { t, lang } = useLang()
   const { lookups, reload, loading } = useLookups()
   const [active, setActive] = useState<TypeDef>(TYPES[0])

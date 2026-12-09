@@ -5,14 +5,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  BarChart3, Building2, CalendarDays, ChevronDown, HandCoins, LayoutDashboard, LogOut, Menu, Receipt, Settings, Users, X,
+  BarChart3, Building2, CalendarDays, ChevronDown, HandCoins, LayoutDashboard, LogOut, Menu, Receipt, Settings, UserCog, UserRound, Users, X,
 } from 'lucide-react'
 import { LangProvider, useLang, type Labels } from '@/lib/i18n'
 import { LookupsProvider, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
 import { C, TINT } from '@/lib/theme'
 
-type MenuItem = { href: string; label: keyof Labels; icon: typeof LayoutDashboard; tint: string }
+type MenuItem = { href: string; label: keyof Labels; icon: typeof LayoutDashboard; tint: string; adminOnly?: boolean }
 
 // Grouped like Bondlio; every page keeps its own pastel tint (same as its table headers).
 const MENU: { group: keyof Labels; items: MenuItem[] }[] = [
@@ -32,7 +32,8 @@ const MENU: { group: keyof Labels; items: MenuItem[] }[] = [
     { href: '/dashboard/reports', label: 'reports', icon: BarChart3, tint: TINT.reports },
   ] },
   { group: 'menuSettings', items: [
-    { href: '/dashboard/admin', label: 'admin', icon: Settings, tint: TINT.admin },
+    { href: '/dashboard/admin', label: 'admin', icon: Settings, tint: TINT.admin, adminOnly: true },
+    { href: '/dashboard/users', label: 'users', icon: UserCog, tint: TINT.admin, adminOnly: true },
   ] },
 ]
 
@@ -106,7 +107,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <nav className="flex-1 overflow-y-auto py-4">
           {/* usePathname() is dynamic on [id] routes, so the menu streams in behind a boundary. */}
           <Suspense fallback={null}>
-            <NavGroups open={open} t={t} onNavigate={() => { if (isMobile) setOpen(false) }} />
+            <NavGroups open={open} t={t} isAdmin={profile?.role === 'admin'} onNavigate={() => { if (isMobile) setOpen(false) }} />
           </Suspense>
         </nav>
       </aside>
@@ -133,7 +134,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <button onClick={() => setUserMenu((v) => !v)} className="flex items-center gap-2.5 rounded-xl px-1.5 py-1 transition-colors hover:bg-[#F7F6FB]">
               <div className="hidden text-right leading-tight sm:block">
                 <p className="text-sm font-semibold" style={{ color: C.text }}>{name || user?.email || '—'}</p>
-                <p className="text-[11px] font-semibold" style={{ color: C.brand }}>{profile?.role === 'agent' ? t.roleAgent : t.roleAdmin}</p>
+                <p className="text-[11px] font-semibold" style={{ color: C.brand }}>{profile?.role ? t.roles[profile.role] : ''}</p>
               </div>
               <div className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: C.brand }}>{initials}</div>
               <ChevronDown size={14} color={C.muted} />
@@ -146,6 +147,9 @@ function Shell({ children }: { children: React.ReactNode }) {
                     {name && <p className="text-sm font-semibold" style={{ color: C.text }}>{name}</p>}
                     <p className="truncate text-xs" style={{ color: C.muted }}>{user?.email}</p>
                   </div>
+                  <Link href="/dashboard/profile" onClick={() => setUserMenu(false)} className="flex w-full items-center gap-2.5 px-3 py-2 text-sm hover:bg-[#f5fbfa]" style={{ color: C.text }}>
+                    <UserRound size={16} /> {t.myProfile}
+                  </Link>
                   <button onClick={signOut} className="flex w-full items-center gap-2.5 px-3 py-2 text-sm hover:bg-[#f5fbfa]" style={{ color: C.brand }}>
                     <LogOut size={16} /> {t.signOut}
                   </button>
@@ -161,7 +165,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   )
 }
 
-function NavGroups({ open, t, onNavigate }: { open: boolean; t: Labels; onNavigate: () => void }) {
+function NavGroups({ open, t, isAdmin, onNavigate }: { open: boolean; t: Labels; isAdmin: boolean; onNavigate: () => void }) {
   const pathname = usePathname()
   const isActive = (href: string) => (href === '/dashboard' ? pathname === href : pathname.startsWith(href))
 
@@ -174,7 +178,7 @@ function NavGroups({ open, t, onNavigate }: { open: boolean; t: Labels; onNaviga
 
   return (
     <>
-      {MENU.map((g) => (
+      {MENU.map((g) => ({ ...g, items: g.items.filter((i) => isAdmin || !i.adminOnly) })).filter((g) => g.items.length).map((g) => (
         <div key={g.group} className="mb-3">
           {open && (
             <p className="mb-1 px-6 text-[10px] font-semibold uppercase tracking-wider" style={{ color: C.groupLabel }}>{t[g.group] as string}</p>

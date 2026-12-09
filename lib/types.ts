@@ -20,7 +20,7 @@ export type Lookup = {
 export type Profile = {
   id: string
   full_name: string | null
-  role: 'admin' | 'agent'
+  role: 'admin' | 'coordinator' | 'agent'
 }
 
 export type Partner = {
