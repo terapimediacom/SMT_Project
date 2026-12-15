@@ -273,6 +273,9 @@ const en = {
   dotPlanned: 'Planned (expected commission)',
   dotEarned: 'Earned, not collected yet',
   dotPaid: 'Commission collected',
+  originalCur: 'Original',
+  showIn: 'Show in',
+  todayRates: "Today's rates",
   dashboardSoon: 'Visits, commission and currency summaries arrive in Phase 2–3.',
   lookupTypes: {
     country: 'Countries', city: 'Cities', treatment_category: 'Treatment Categories', treatment: 'Treatments',
@@ -549,6 +552,9 @@ const tr: Labels = {
   dotPlanned: 'Planlandı (beklenen komisyon)',
   dotEarned: 'Hak edildi, henüz tahsil edilmedi',
   dotPaid: 'Komisyon tahsil edildi',
+  originalCur: 'Orijinal',
+  showIn: 'Göster',
+  todayRates: 'Bugünkü kurlar',
   dashboardSoon: 'Vizit, komisyon ve para birimi özetleri Faz 2–3 ile gelecek.',
   lookupTypes: {
     country: 'Ülkeler', city: 'Şehirler', treatment_category: 'Tedavi Kategorileri', treatment: 'Tedaviler',

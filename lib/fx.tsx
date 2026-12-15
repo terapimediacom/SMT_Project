@@ -71,8 +71,8 @@ export type Fx = ReturnType<typeof useFx>
 export function fmtMoney(n: number | null | undefined, symbol = '') {
   if (n == null) return '—'
   const abs = Math.abs(n)
-  const s = n.toLocaleString('en-GB', { minimumFractionDigits: abs >= 1000 ? 0 : 2, maximumFractionDigits: abs >= 1000 ? 0 : 2 })
-  return `${symbol}${s}`
+  const s = abs.toLocaleString('en-GB', { minimumFractionDigits: abs >= 1000 ? 0 : 2, maximumFractionDigits: abs >= 1000 ? 0 : 2 })
+  return `${n < 0 ? '−' : ''}${symbol}${s}`
 }
 
 /** Segmented currency switch (GBP · EUR · USD · TRY) for the display currency. */
