@@ -42,6 +42,12 @@ export function useFx() {
     return r == null ? null : amount * r
   }, [live, stored, targetId, tryId])
 
+  /** How many `toId` units one `fromId` unit buys today (TCMB first, then stored rates). */
+  const rate = useCallback((fromId: number | null, toId: number | null): number | null => {
+    if (fromId == null || toId == null) return null
+    return findRate(live, fromId, toId, tryId) ?? findRate(stored, fromId, toId, tryId)
+  }, [live, stored, tryId])
+
   /** Sum rows of mixed currencies into the display currency; lists currencies that could not be converted. */
   const sum = useCallback(<T,>(rows: T[], cur: (r: T) => number | null, amount: (r: T) => number) => {
     let total = 0
@@ -56,7 +62,7 @@ export function useFx() {
     return { total, missing: [...missing] }
   }, [convert])
 
-  return { ready, targetId, target: byId(targetId), setTarget, convert, sum, tcmbDate: tcmb?.date ?? null }
+  return { ready, targetId, target: byId(targetId), setTarget, convert, rate, sum, tcmbDate: tcmb?.date ?? null }
 }
 
 export type Fx = ReturnType<typeof useFx>

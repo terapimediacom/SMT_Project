@@ -110,6 +110,9 @@ export type CommissionPayment = {
   account_id: number | null
   is_migrated: boolean
   notes: string | null
+  received_currency_id?: number | null
+  received_amount?: number | null
+  fx_rate?: number | null
   created_at: string
 }
 

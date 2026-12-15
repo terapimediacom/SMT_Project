@@ -7,15 +7,15 @@ import {
   Plus, Send, StickyNote, Trash2, UserRound,
 } from 'lucide-react'
 import { PatientForm } from '@/components/PatientForm'
-import { PaymentForm } from '@/components/PaymentForm'
+import { PaymentEditForm, PaymentForm, receivedNote } from '@/components/PaymentForm'
 import { VisitsTab } from '@/components/VisitsTab'
-import { NotesTip, Stars, ageFrom, fmtDate } from '@/components/ui'
+import { Stars, ageFrom, fmtDate } from '@/components/ui'
 import { useLang } from '@/lib/i18n'
 import { showName, useLookups } from '@/lib/lookups'
 import { supabase } from '@/lib/supabase/client'
 import { buildBalances, fetchFinance, groupBalances } from '@/lib/finance'
 import { TINT } from '@/lib/theme'
-import type { Patient, PatientNote } from '@/lib/types'
+import type { CommissionPayment, Patient, PatientNote } from '@/lib/types'
 import { STATUS_COLORS, money, visitStart } from '@/lib/visits'
 
 async function fetchPatient(id: number) {
@@ -38,6 +38,7 @@ export default function PatientDetailPage() {
   const [d, setD] = useState<Awaited<ReturnType<typeof fetchPatient>> | null>(null)
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [editPay, setEditPay] = useState<CommissionPayment | null>(null)
   const [visitsKey, setVisitsKey] = useState(0)
   const [noteText, setNoteText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -186,12 +187,16 @@ export default function PatientDetailPage() {
                 <div className="mb-1.5 text-xs font-semibold" style={{ color: '#6B7280' }}>{t.payments}</div>
                 <div className="space-y-1">
                   {d.fin.payments.map((pay) => (
-                    <div key={pay.id} className="group flex items-center gap-2 text-xs">
-                      <span className="w-16 shrink-0 tabular-nums" style={{ color: '#6B7280' }}>{fmtDate(pay.paid_at)}</span>
-                      <span className="min-w-0 flex-1 truncate">{partners.find((x) => x.id === pay.partner_id)?.company}</span>
-                      <span className="font-semibold tabular-nums">{money(pay.amount, byId(pay.currency_id))}</span>
-                      <NotesTip notes={pay.notes} />
-                      <button className="invisible rounded p-0.5 hover:bg-gray-100 group-hover:visible" onClick={() => deletePayment(pay.id)} title={t.delete}><Trash2 size={12} color="#DC2626" /></button>
+                    <div key={pay.id} className="py-0.5 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="w-16 shrink-0 tabular-nums" style={{ color: '#6B7280' }}>{fmtDate(pay.paid_at)}</span>
+                        <span className="min-w-0 flex-1 truncate">{partners.find((x) => x.id === pay.partner_id)?.company}</span>
+                        <span className="font-semibold tabular-nums">{money(pay.amount, byId(pay.currency_id))}</span>
+                        <button className="rounded p-0.5 hover:bg-gray-100" onClick={() => setEditPay(pay)} title={t.edit}><Pencil size={12} color="#6B7280" /></button>
+                        <button className="rounded p-0.5 hover:bg-gray-100" onClick={() => deletePayment(pay.id)} title={t.delete}><Trash2 size={12} color="#DC2626" /></button>
+                      </div>
+                      {receivedNote(pay, byId) && <p className="pl-[4.5rem] text-[11px]" style={{ color: '#6B7280' }}>← {receivedNote(pay, byId)}</p>}
+                      {pay.notes?.trim() && <p className="whitespace-pre-wrap pl-[4.5rem] text-[11px] leading-snug" style={{ color: '#9CA3AF' }}>{pay.notes}</p>}
                     </div>
                   ))}
                 </div>
@@ -230,6 +235,7 @@ export default function PatientDetailPage() {
       {editing && (
         <PatientForm patient={p} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); setVisitsKey((k) => k + 1) }} />
       )}
+      {editPay && <PaymentEditForm payment={editPay} onClose={() => setEditPay(null)} onSaved={() => { setEditPay(null); load() }} />}
       {paying && (
         <PaymentForm
           balances={balances}

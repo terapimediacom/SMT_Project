@@ -14,6 +14,26 @@ import { supabase } from '@/lib/supabase/client'
 import type { Patient, Visit } from '@/lib/types'
 import { STATUS_COLORS, visitStart } from '@/lib/visits'
 import { fmtDate } from '@/components/ui'
+import { buildBalances, fetchFinance } from '@/lib/finance'
+
+/** Commission state per patient: earned-but-unpaid wins, then planned, then fully paid. */
+type CommState = 'earned' | 'planned' | 'paid'
+const COMM_DOT: Record<CommState, { color: string; rank: number }> = {
+  earned: { color: '#F97316', rank: 3 },
+  planned: { color: '#DC2626', rank: 2 },
+  paid: { color: '#16A34A', rank: 1 },
+}
+
+async function fetchCommStates() {
+  const f = await fetchFinance()
+  const m = new Map<number, CommState>()
+  for (const b of buildBalances(f.visits, f.payments)) {
+    const s: CommState | null = b.remaining > 0.004 ? 'earned' : b.expected > 0 ? 'planned' : b.paid > 0 ? 'paid' : null
+    const cur = m.get(b.patientId)
+    if (s && (!cur || COMM_DOT[s].rank > COMM_DOT[cur].rank)) m.set(b.patientId, s)
+  }
+  return m
+}
 
 type VisitLite = Pick<Visit, 'id' | 'status' | 'planned_date' | 'confirmed_date' | 'completed_date' | 'stage_id' | 'clinic_id'> & {
   visit_treatments: { treatment_id: number | null }[]
@@ -50,6 +70,7 @@ export default function PatientsPage() {
   const [source, setSource] = useState<number | null>(null)
   const [clinic, setClinic] = useState<number | null>(null)
   const [editing, setEditing] = useState<PatientRow | 'new' | null>(null)
+  const [comm, setComm] = useState<Map<number, CommState>>(new Map())
 
   const apply = useCallback((d: PatientRow[]) => { setRows(d); setLoading(false) }, [])
   const load = useCallback(async () => apply(await fetchPatients()), [apply])
@@ -57,6 +78,7 @@ export default function PatientsPage() {
   useEffect(() => {
     let alive = true
     fetchPatients().then((d) => { if (alive) apply(d) })
+    fetchCommStates().then((m) => { if (alive) setComm(m) })
     return () => { alive = false }
   }, [apply])
 
@@ -77,6 +99,16 @@ export default function PatientsPage() {
 
   const columns = useMemo<ColumnDef<PatientRow, unknown>[]>(() => [
     { accessorKey: 'id', header: 'ID', cell: ({ row }) => <IdCell id={row.original.id} createdAt={row.original.created_at} /> },
+    {
+      id: 'comm', header: t.commissionDot,
+      accessorFn: (r) => { const s = comm.get(r.id); return s ? COMM_DOT[s].rank : 0 },
+      cell: ({ row }) => {
+        const s = comm.get(row.original.id)
+        if (!s) return null
+        const label = s === 'earned' ? t.dotEarned : s === 'planned' ? t.dotPlanned : t.dotPaid
+        return <span title={label} aria-label={label} className="ml-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: COMM_DOT[s].color }} />
+      },
+    },
     {
       id: 'name', header: t.fullName,
       accessorFn: (r) => `${r.full_name} ${r.phone ?? ''} ${r.email ?? ''}`,
@@ -165,7 +197,7 @@ export default function PatientsPage() {
       ),
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [t, lang, byId, partnerName, profileName])
+  ], [t, lang, byId, partnerName, profileName, comm])
 
   return (
     <div>
